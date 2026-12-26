@@ -94,7 +94,7 @@ def _themes():
     import re
     from pathlib import Path
     css = (Path(__file__).parent.parent / "app/static/style.css").read_text()
-    blocks = re.findall(r"(?:^|, )(?::root:not\(\[data-theme\]\)|\[data-theme=(\w+)\]) \{(.*?)\n\}", css, re.S | re.M)
+    blocks = re.findall(r"(?:^|, |\{ )(?::root:not\(\[data-theme\]\)|\[data-theme=(\w+)\]) \{(.*?)\n\}", css, re.S | re.M)
     return {name or "auto-light": dict(re.findall(r"--([\w-]+): ([^;]+);", body)) for name, body in blocks}
 
 
@@ -109,7 +109,7 @@ def _contrast(a, b):
 
 def test_every_theme_is_complete_and_readable():
     themes = _themes()
-    assert set(themes) >= {"dark", "light", "amethyst", "lilac", "galaxy", "oxblood", "midnight"}
+    assert set(themes) >= {"auto-light", "dark", "light", "amethyst", "lilac", "galaxy", "oxblood", "midnight"}
     weak = []
     for name, t in themes.items():
         assert set(t) == set(themes["dark"]), f"{name} must set the same names as dark"
