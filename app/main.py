@@ -179,6 +179,8 @@ def _row(r):
     for k in ("developers", "publishers", "genres", "themes", "features", "series", "rating", "votes"):
         r[k] = meta.get(k) or ([] if k in ("developers", "publishers", "genres", "themes", "features") else None)
     r["year"] = int(meta["released"][:4]) if (meta.get("released") or "")[:4].isdigit() else None
+    store = meta.get("store") or ""
+    r["store"] = store if store.startswith("https://www.gog.com/") else None
     r["cover"] = bool(meta.get("images", {}).get("cover"))
     return {**r, **summary}
 
@@ -218,7 +220,7 @@ def get_game(slug: str):
     return {**(_row(row) if row else {}), "status": status, "note": g["note"], "overrides": g["overrides"],
             "files": [{k: f[k] for k in keep} for f in files], "others": others,
             "changelog": metadata.plain_text(g["details"].get("changelog")), "serials": list(serials(g["details"])),
-            "description": meta.get("description", ""), "released": meta.get("released"), "store": meta.get("store"),
+            "description": meta.get("description", ""), "released": meta.get("released"),
             "forum": meta.get("forum"), "support": meta.get("support"),
             "shots": len(meta.get("images", {}).get("shots", [])),
             "events": db.rows("SELECT ts,kind,text FROM events WHERE slug=? ORDER BY id DESC LIMIT 20", slug)}

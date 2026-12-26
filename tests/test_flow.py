@@ -220,6 +220,16 @@ def test_no_second_check_while_the_first_load_runs(app):
         db.run("DELETE FROM jobs WHERE id=?", running)
 
 
+def test_store_links_only_lead_to_gog(app):
+    import json
+    from app import db
+    pid = row(app)["product_id"]
+    for url, want in (("https://www.gog.com/en/game/x", "https://www.gog.com/en/game/x"), ("javascript:alert(1)", None), (None, None)):
+        db.run("INSERT OR REPLACE INTO meta(product_id,json,fetched_at) VALUES(?,?,0)", pid, json.dumps({"store": url}))
+        assert row(app)["store"] == want == app.get(f"/api/games/{SLUG}").json()["store"]
+    db.run("DELETE FROM meta WHERE product_id=?", pid)
+
+
 def test_requests_from_other_sites_are_refused(app):
     r = app.post("/api/refresh", json={}, headers={"origin": "https://evil.example"})
     assert r.status_code == 403

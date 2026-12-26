@@ -96,6 +96,8 @@ function Pick({ game, picked, onPick }) {
   return html`<label class="pick"><input type="checkbox" checked=${picked} aria-label=${`Select ${game.title}`} onClick=${(e) => onPick(game.slug, e.shiftKey)} /></label>`;
 }
 
+const StoreLink = ({ game }) => game.store && html`<a class="mini" href=${game.store} target="_blank" rel="noreferrer" title="Open the GOG store page in a new tab" aria-label=${`${game.title} on the GOG store, opens in a new tab`}>Store</a>`;
+
 function Covers({ games, picks, onPick, active }) {
   return html`<ul class="covers">${games.map((g, i) => {
     const job = active.get(g.slug), p = job?.progress;
@@ -105,6 +107,7 @@ function Covers({ games, picks, onPick, active }) {
           ${job && html`<span class="art-progress">${job.state === "queued" ? "In queue" : p?.bytes_total ? `${Math.floor((p.bytes_done / p.bytes_total) * 100)}%` : "Starting"}<b style=${{ width: `${p?.bytes_total ? (p.bytes_done / p.bytes_total) * 100 : 0}%` }}></b></span>`}</span>
         <strong>${g.title}</strong><span class="under"><${Status} value=${g.status} short=${g.status === "update" ? `Update, ${bytes(g.missing)}` : undefined} />
         ${g.status === "none" && html`<span>${bytes(g.size)}</span>`}</span></a>
+      <p class="card-links"><a class="mini" href=${`#/game/${g.slug}`} aria-label=${`Details of ${g.title}`}>Details</a><${StoreLink} game=${g} /></p>
       <${Pick} game=${g} picked=${picks.has(g.slug)} onPick=${onPick} /></li>`;
   })}</ul>`;
 }
@@ -118,7 +121,7 @@ function Table({ games, picks, onPick, query, setQuery, sort }) {
   return html`<div class="table-wrap"><table class="games"><thead><tr><th><span class="sr">Select</span></th>${head("title", "Title")}<th>Status</th><th>Version</th><th>Platforms</th><th>Genre</th>
     ${head("year", "Year", "num")}${head("rating", "Rating", "num")}${head("size", "Download", "num")}${head("disk", "On disk", "num")}</tr></thead>
     <tbody>${games.map((g) => html`<tr key=${g.slug} data-picked=${picks.has(g.slug)}><td><${Pick} game=${g} picked=${picks.has(g.slug)} onPick=${onPick} /></td>
-      <td class="title"><a href=${`#/game/${g.slug}`}>${g.title}</a>${g.tags.map((t) => html`<span class="tag">${t}</span>`)}</td>
+      <td class="title"><a href=${`#/game/${g.slug}`}>${g.title}</a><${StoreLink} game=${g} />${g.tags.map((t) => html`<span class="tag">${t}</span>`)}</td>
       <td><${Status} value=${g.status} /></td><td>${g.version}</td><td>${(g.platforms || []).map((p) => ({ windows: "Win", mac: "Mac", linux: "Linux" })[p]).join(", ")}</td>
       <td>${g.genres[0] || ""}</td><td class="num">${g.year || ""}</td><td class="num">${g.rating ? g.rating.toFixed(1) : ""}</td><td class="num">${bytes(g.size)}</td><td class="num">${g.local ? bytes(g.local) : ""}</td></tr>`)}</tbody></table></div>`;
 }

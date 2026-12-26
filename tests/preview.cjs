@@ -49,6 +49,18 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     expect(n > 0 && n === lib.filter((g) => !g.hidden && g.platforms.join() === "windows").length, `wrong count ${n}`); await shot(p, "windows-only");
   });
 
+  await step("details and store while selecting", async () => {
+    await p.goto(base); await p.locator(".covers li").first().hover(); await p.locator(".covers li .pick input").nth(0).click(); await p.locator(".covers li .pick input").nth(1).click();
+    await p.getByText("2 games selected").waitFor();
+    const card = p.locator(".covers li").nth(2), store = card.getByRole("link", { name: /GOG store/ });
+    await store.waitFor({ timeout: 40000 }); expect(/^https:\/\/www\.gog\.com\/.*game\//.test(await store.getAttribute("href")) && await store.getAttribute("target") === "_blank", "bad store link");
+    await shot(p, "card-links");
+    await card.getByRole("link", { name: /^Details of/ }).click(); await p.locator(".panel .hero").waitFor(); await p.getByRole("link", { name: "GOG store page" }).waitFor(); await p.waitForTimeout(400); await shot(p, "details-while-selecting");
+    await p.getByRole("button", { name: "Close" }).click(); await p.locator(".panel").waitFor({ state: "detached" }); await p.getByText("2 games selected").waitFor();
+    await card.locator(".art").click(); await p.getByText("3 games selected").waitFor();
+    await p.getByRole("button", { name: "Table", exact: true }).click(); await p.waitForTimeout(300); await shot(p, "table"); await p.getByRole("button", { name: "Covers", exact: true }).click();
+  });
+
   const looks = [["dark", "shelf"], ["light", "shelf"], ["amethyst", "dpad"], ["lilac", "letter"], ["galaxy", "planet"], ["oxblood", "fetch"], ["midnight", "shelf"]];
   await Promise.all(looks.map(async ([t, i]) => {
     const q = await open();
@@ -56,6 +68,8 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     await q.goto(base); await q.waitForSelector(".covers img"); await q.waitForTimeout(2500); await shot(q, `library-${t}`);
     await q.goto(`${base}/#/storage`); await q.waitForSelector(".disk"); await q.waitForTimeout(300); await shot(q, `storage-${t}`);
   }));
+  const n = await open({ width: 390, height: 844 });
+  await n.goto(base); await n.waitForSelector(".card-links"); await n.locator(".covers li").nth(3).scrollIntoViewIfNeeded(); await n.waitForTimeout(800); await shot(n, "mobile-library");
   const m = await open({ width: 390, height: 844 });
   await m.goto(`${base}/#/settings`); await m.waitForSelector(".save-bar"); await m.locator(".looks").first().scrollIntoViewIfNeeded(); await shot(m, "mobile-appearance");
   expect(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone page scrolls sideways");
