@@ -12,7 +12,7 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
   };
   const shot = (p, n, o = {}) => p.screenshot({ path: `${out}/${n}.png`, ...o });
   const p = await open(), bar = p.locator(".save-bar");
-  const step = async (name, fn) => { try { await fn(); console.log("ok  ", name); } catch (e) { problems.push(`${name}: ${e.message.split("\n")[0]}`); await shot(p, `fail-${name.replace(/\W+/g, "-")}`); } };
+  const step = async (name, fn) => { try { await fn(); console.log("ok  ", name); } catch (e) { console.log("FAIL", name, e.message.split("\n").slice(0, 6).join(" | ")); problems.push(name); await shot(p, `fail-${name.replace(/\W+/g, "-")}`); } };
   const expect = (ok, what) => { if (!ok) throw Error(what); };
   const server = async () => (await (await fetch(`${base}/api/state`)).json()).settings;
   const save = () => bar.getByRole("button", { name: "Save" }), discard = () => bar.getByRole("button", { name: "Discard" });
@@ -21,7 +21,7 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
 
   await step("nothing to save at first", async () => { expect(await save().isDisabled() && await discard().isDisabled(), "buttons enabled"); });
   await step("edits wait for Save", async () => {
-    await threads.fill("6"); await p.getByLabel("Save changelogs").click(); await bar.getByText("2 unsaved changes").waitFor();
+    await threads.fill("6"); await p.getByText("Save changelogs", { exact: true }).click(); await bar.getByText("2 unsaved changes").waitFor();
     expect((await server()).threads === 4, "saved too early"); await shot(p, "unsaved");
   });
   await step("typing the old value back is not a change", async () => { await threads.fill("4"); await bar.getByText("1 unsaved change").waitFor(); await threads.fill("6"); });
@@ -40,7 +40,7 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     await p.reload(); await bar.waitFor(); expect(await theme() === "galaxy", "theme lost");
     expect(/planet/.test(await p.locator("link[rel=icon]").getAttribute("href")) && /planet/.test(await p.locator(".brand img").getAttribute("src")), "icon lost");
   });
-  await p.locator(".icons").scrollIntoViewIfNeeded(); await shot(p, "appearance");
+  await step("appearance section", async () => { await p.goto(`${base}/#/settings`); await p.locator(".icons").scrollIntoViewIfNeeded(); await shot(p, "appearance"); });
 
   await step("windows-only filter", async () => {
     await p.goto(base); await p.waitForSelector(".covers"); await p.locator("aside").getByText("Windows only").click();
