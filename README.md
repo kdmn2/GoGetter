@@ -6,6 +6,7 @@ A self-hosted web app that downloads your GOG games with
 - Search and filter your whole library, tag games, add notes and save searches.
 - Pick games to watch, and get them checked every few hours.
 - Download updates for one game or all of them, with a queue you can pause and reorder.
+- Choose from several color themes and icons.
 - Verify files against GOG's checksums, and repair or clean up old versions.
 
 GoGetter is not affiliated with GOG.

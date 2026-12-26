@@ -11,6 +11,9 @@ User documentation is in `README.md`.
 - Pushing to `main` runs `.github/workflows/build.yml`: pytest and the search tests, then a build that
   publishes `ghcr.io/kdmn2/gogetter:latest` (and `sha-…`; a `v1.2.3` tag also publishes `1.2.3`). A failed
   test blocks the image. Check the run with `gh run list` and `gh run view --log-failed`.
+- Pushing any other branch runs `.github/workflows/preview.yml`: the same tests, then `tests/preview.cjs` clicks
+  through the demo and saves screenshots (`gh run download <id> -n screenshots`). Use it to see UI changes
+  before merging; nothing is published.
 - The NAS picks up a new image through Docker, Check for Updates. A pushed change isn't live there until then.
 - The commands CI runs:
 
@@ -75,8 +78,12 @@ The code is shaped by these. Check them before simplifying anything.
 
 - Python: standard library first; dependencies are only FastAPI, Uvicorn and Pillow. Raise `ValueError` with a
   sentence the user can act on, and it becomes a 400 shown in the UI.
-- UI colours are the custom properties at the top of `style.css`, for both dark and light. Marigold (`--go`)
-  is reserved for "there is something to download". The only typeface is Archivo.
+- Themes are the `[data-theme]` blocks at the top of `style.css`; each sets every name. Never hardcode a colour.
+  `--go` is reserved for "there is something to download" (and the main button). The only typeface is Archivo.
+- A new theme also goes in `THEMES` in `js/look.js`. A new icon is `app/static/icons/<id>.svg` plus `ICONS`. The
+  look is kept per browser in localStorage. The Unraid icon is separate: `unraid/icon.png`.
+- Settings are a draft in `store.js` (`editSettings`, `saveSettings`, `discardSettings`); nothing reaches the
+  server until Save. Number, time and text fields there use `Field`, which Save validates.
 - UI text: sentence case, plain verbs, and say what to do next when something fails.
 - The page's Content-Security-Policy allows only its own origin: no CDNs, remote fonts or remote images.
 - Every behaviour change gets a test in `tests/`. If real lgogdownloader output differs from the simulator, fix
