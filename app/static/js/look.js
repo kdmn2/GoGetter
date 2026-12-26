@@ -1,7 +1,8 @@
 // Colors and icon. Chosen per browser, so they live in localStorage and not in the server's settings.
 export const THEMES = [["", "Match my device"], ["dark", "Bottle green"], ["light", "Pale green"], ["amethyst", "Amethyst"], ["lilac", "Lilac"],
   ["galaxy", "Galaxy"], ["oxblood", "Oxblood"], ["midnight", "Midnight"]];
-export const ICONS = [["shelf", "Shelf"], ["fetch", "Fetch"], ["letter", "Letter G"], ["planet", "Planet"], ["dpad", "D-pad"]];
+// The first of each is the default; index.html names the default icon too.
+export const ICONS = [["dpad", "D-pad"], ["shelf", "Shelf"], ["fetch", "Fetch"], ["letter", "Letter G"], ["planet", "Planet"]];
 
 const read = (key, list) => {
   let v = "";

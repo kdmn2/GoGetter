@@ -129,3 +129,4 @@ def test_every_theme_and_icon_on_offer_exists():
     offered = [re.findall(r'\["(\w*)", "', re.search(rf"{n} = \[(.*?)\];", look, re.S)[1]) for n in ("THEMES", "ICONS")]
     assert set(filter(None, offered[0])) == set(_themes()) - {"auto-light"}
     assert set(offered[1]) == {p.stem for p in (static / "icons").glob("*.svg")}
+    assert f'href="icons/{offered[1][0]}.svg"' in (static / "index.html").read_text()

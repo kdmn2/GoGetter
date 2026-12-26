@@ -81,7 +81,8 @@ The code is shaped by these. Check them before simplifying anything.
 - Themes are the `[data-theme]` blocks at the top of `style.css`; each sets every name. Never hardcode a colour.
   `--go` is reserved for "there is something to download" (and the main button). The only typeface is Archivo.
 - A new theme also goes in `THEMES` in `js/look.js`. A new icon is `app/static/icons/<id>.svg` plus `ICONS`. The
-  look is kept per browser in localStorage. The Unraid icon is separate: `unraid/icon.png`.
+  look is kept per browser in localStorage. The first `ICONS` entry is the default; keep
+  `index.html` and `unraid/icon.png` (a 512 px render of it) in step.
 - Settings are a draft in `store.js` (`editSettings`, `saveSettings`, `discardSettings`); nothing reaches the
   server until Save. Number, time and text fields there use `Field`, which Save validates.
 - UI text: sentence case, plain verbs, and say what to do next when something fails.
