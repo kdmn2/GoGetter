@@ -16,9 +16,13 @@ const text = (get) => ({ kind: "text", get });
 const num = (get, parse = Number) => ({ kind: "number", get, parse });
 const date = (get) => ({ kind: "date", get });
 
+// Offered for Windows and nothing else, so on Linux it needs Wine, a source port or similar.
+export const windowsOnly = (g) => g.platforms?.length === 1 && g.platforms[0] === "windows";
+export const platformsOf = (g) => [...(g.platforms || []), ...(windowsOnly(g) ? ["windows-only"] : [])];
+
 export const FIELDS = {
   status: { kind: "exact", get: (g) => [g.status, g.local > 0 && "downloaded", g.damaged > 0 && "damaged"], values: () => [...Object.keys(STATUS), "downloaded", "damaged"], hint: "update, none, partial, downloaded" },
-  platform: { kind: "exact", get: (g) => g.platforms, values: () => ["windows", "mac", "linux"], hint: "windows, mac or linux" },
+  platform: { kind: "exact", get: platformsOf, values: () => ["windows", "mac", "linux", "windows-only"], hint: "windows, mac, linux or windows-only" },
   lang: { kind: "exact", get: (g) => (g.languages || []).flatMap((c) => [c, LANGUAGE_NAMES[c]]), hint: "installer language, like pl" },
   genre: { ...text((g) => g.genres), hint: "like strategy" },
   theme: { ...text((g) => g.themes), hint: "like atmospheric" },

@@ -42,6 +42,13 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
   });
   await p.locator(".icons").scrollIntoViewIfNeeded(); await shot(p, "appearance");
 
+  await step("windows-only filter", async () => {
+    await p.goto(base); await p.waitForSelector(".covers"); await p.locator("aside").getByText("Windows only").click();
+    await p.waitForFunction(() => /^\d+ of/.test(document.querySelector(".toolbar p").textContent));
+    const n = parseInt(await p.locator(".toolbar p").textContent(), 10), lib = await (await fetch(`${base}/api/library`)).json();
+    expect(n > 0 && n === lib.filter((g) => !g.hidden && g.platforms.join() === "windows").length, `wrong count ${n}`); await shot(p, "windows-only");
+  });
+
   const looks = [["dark", "shelf"], ["light", "shelf"], ["amethyst", "dpad"], ["lilac", "letter"], ["galaxy", "planet"], ["oxblood", "fetch"], ["midnight", "shelf"]];
   await Promise.all(looks.map(async ([t, i]) => {
     const q = await open();

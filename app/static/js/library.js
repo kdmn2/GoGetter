@@ -1,5 +1,5 @@
 import { html, useEffect, useMemo, useRef, useState } from "../vendor/preact-htm.js";
-import { compile, prepare, run, selected, setValues, sorted, SORTS, STATUS, suggest, toggleValue } from "./search.js";
+import { compile, platformsOf, prepare, run, selected, setValues, sorted, SORTS, STATUS, suggest, toggleValue } from "./search.js";
 import { api, attempt, loadState, set, store, useStore } from "./store.js";
 import { bytes, confirmAction, Cover, Dialog, go, Icon, Menu, plural, Status } from "./ui.js";
 import { SignIn } from "./signin.js";
@@ -55,7 +55,7 @@ function SearchBox({ query, setQuery, games, problems }) {
 
 const FACETS = [
   ["status", "On your disk", (g) => [g.status], (v) => STATUS[v]],
-  ["platform", "Platform", (g) => g.platforms || [], (v) => ({ windows: "Windows", mac: "Mac", linux: "Linux" })[v]],
+  ["platform", "Platform", platformsOf, (v) => ({ windows: "Windows", mac: "Mac", linux: "Linux", "windows-only": "Windows only" })[v]],
   ["tag", "Your tags", (g) => g.tags], ["genre", "Genre", (g) => g.genres], ["feature", "Feature", (g) => g.features],
   ["theme", "Theme", (g) => g.themes], ["dev", "Developer", (g) => g.developers], ["series", "Series", (g) => (g.series ? [g.series] : [])],
 ];
@@ -66,6 +66,7 @@ function Facet({ id, title, get, label = (v) => v, games, compiled, ctx, query, 
   for (const g of run(games, compiled, ctx, id)) for (const v of new Set(get(g) || [])) counts.set(v, (counts.get(v) || 0) + 1);
   let values = [...counts];
   if (id === "status") values = Object.keys(STATUS).filter((s) => counts.has(s)).map((s) => [s, counts.get(s)]);
+  else if (id === "platform") values = ["windows", "windows-only", "linux", "mac"].filter((p) => counts.has(p)).map((p) => [p, counts.get(p)]);
   else values.sort((a, b) => on.includes(b[0].toLowerCase()) - on.includes(a[0].toLowerCase()) || b[1] - a[1]);
   if (!values.length) return null;
   const open = ["status", "platform", "tag", "genre"].includes(id) || on.length > 0;

@@ -18,6 +18,7 @@ for (const [q, want] of [
   ['tag:"co-op nights"', ["baldurs_gate"]], ["is:watched", ["baldurs_gate"]], ["is:hidden", ["secret"]],
   ["status:downloaded", ["baldurs_gate"]], ["sort:-size", ["pokus", "baldurs_gate"]], ["sort:size", ["baldurs_gate", "pokus"]],
   ["platform:linux gate", ["baldurs_gate"]],
+  ["platform:windows-only", ["pokus"]], ["-platform:windows-only", ["baldurs_gate"]], ["platform:windows", ["baldurs_gate", "pokus"]],
 ]) test(`search: ${q || "(empty)"}`, () => assert.deepEqual(find(q), want));
 
 test("facets edit the query and leave the rest alone", () => {
@@ -33,5 +34,7 @@ test("mistakes are explained", () => {
 });
 test("suggestions", () => {
   assert.equal(suggest("ge", 2, games).items[0].insert, "genre:");
+  assert.equal(suggest("platform:wine", 13, games).items.length, 0);
+  assert.equal(suggest("platform:windows-", 17, games).items[0].insert, "platform:windows-only ");
   assert.equal(suggest("genre:str", 9, games).items[0].insert, "genre:Strategy ");
 });

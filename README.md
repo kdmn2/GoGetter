@@ -74,10 +74,13 @@ values with commas. Any search can be saved.
 ```
 genre:strategy year:1998..2004 -status:none
 platform:linux size:<2gb rating:>=4.5 sort:rating
+platform:windows-only status:downloaded
 tag:"co-op nights",finished has:old
 is:watched updated:<7d
 file:soundtrack
 ```
+
+`platform:windows-only` finds games GOG offers for neither Linux nor Mac, whatever your download settings are.
 
 Filters: `status platform lang genre theme feature tag dev pub series title file note size disk year rating dlc
 added updated is has sort`. Press `/` to jump to the search box.
