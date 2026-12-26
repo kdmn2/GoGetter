@@ -1,0 +1,38 @@
+# Tests a branch and keeps screenshots of the demo, so a change can be looked at before it reaches main.
+name: Preview
+
+on:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: pip install -r requirements.txt pytest httpx
+      - run: npm install --prefix "$RUNNER_TEMP/npm" playwright && "$RUNNER_TEMP/npm/node_modules/.bin/playwright" install chromium --with-deps
+      - run: python -m pytest -q
+      - run: node --test tests/search.test.mjs
+      - name: Click through the demo
+        run: |
+          mkdir shots
+          ./run-demo.sh > demo.log 2>&1 &
+          for i in $(seq 60); do curl -sf http://127.0.0.1:8095/api/health && break; sleep 1; done
+          NODE_PATH="$RUNNER_TEMP/npm/node_modules" node tests/preview.cjs || { tail -20 demo.log; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7

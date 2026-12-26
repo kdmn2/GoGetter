@@ -1,6 +1,7 @@
 import { html, useEffect, useState } from "../vendor/preact-htm.js";
 import { bulk, Spine } from "./library.js";
-import { api, attempt, loadState, saveSettings, set, store, toast, useStore } from "./store.js";
+import { ICONS, THEMES } from "./look.js";
+import { api, attempt, discardSettings, editSettings, loadState, saveSettings, set, settingsNow, store, toast, useStore } from "./store.js";
 import { SignIn } from "./signin.js";
 import { ago, Bar, bytes, confirmAction, Dialog, FilterEditor, Icon, plural, Switch, when } from "./ui.js";
 
@@ -74,32 +75,44 @@ export function Storage() {
 }
 
 function Field({ name, label, hint, type = "text", ...rest }) {
-  const { state } = useStore();
-  const saved = state.settings[name];
-  const [v, setV] = useState(saved);
-  useEffect(() => setV(saved), [saved]);
-  const commit = async () => { if (String(v) !== String(saved) && !(await saveSettings({ [name]: type === "number" ? Number(v) : v }))) setV(saved); };
-  return html`<label class="field"><span>${label}</span><input type=${type} value=${v} onInput=${(e) => setV(e.target.value)} onBlur=${commit} onKeyDown=${(e) => e.key === "Enter" && e.target.blur()} ...${rest} />${hint && html`<small>${hint}</small>`}</label>`;
+  useStore();
+  const onInput = (e) => editSettings({ [name]: type === "number" && e.target.value !== "" ? Number(e.target.value) : e.target.value });
+  return html`<label class="field"><span>${label}</span><input type=${type} data-setting required=${type === "number" || type === "time"} value=${settingsNow()[name]} onInput=${onInput} ...${rest} />${hint && html`<small>${hint}</small>`}</label>`;
 }
+
+function SaveBar() {
+  const { draft } = useStore();
+  const [busy, setBusy] = useState(false);
+  const n = Object.keys(draft).length;
+  const save = async () => {
+    const wrong = [...document.querySelectorAll("[data-setting]")].find((i) => !i.checkValidity());
+    if (wrong) return wrong.reportValidity();
+    setBusy(true);
+    await saveSettings();
+    setBusy(false);
+  };
+  return html`<div class="save-bar" data-dirty=${n > 0}><p role="status">${n ? plural(n, "unsaved change") : "All changes saved"}</p>
+    <button disabled=${!n || busy} onClick=${discardSettings}>Discard</button><button class="primary" disabled=${!n || busy} onClick=${save}>${busy ? "Saving…" : "Save"}</button></div>`;
+}
+
+const Swatch = ({ themes }) => html`<span class="swatch">${themes.map((t) => html`<span data-theme=${t}><i></i><i></i><i></i></span>`)}</span>`;
 
 export function Settings() {
   const { state, games } = useStore();
-  const s = state.settings, watched = games.filter((g) => g.watched);
+  const s = settingsNow(), watched = games.filter((g) => g.watched);
   const [events, setEvents] = useState([]);
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme || "");
   useEffect(() => { api("activity").then(setEvents, () => {}); }, []);
-  const flip = (name, label, hint) => html`<${Switch} label=${label} hint=${hint} checked=${s[name]} onChange=${(v) => saveSettings({ [name]: v })} />`;
-  const pickTheme = (v) => { setTheme(v); if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; try { localStorage.setItem("theme", v); } catch { /* this visit only */ } };
+  const flip = (name, label, hint) => html`<${Switch} label=${label} hint=${hint} checked=${s[name]} onChange=${(v) => editSettings({ [name]: v })} />`;
   const signOut = async () => {
     if (await confirmAction({ title: "Sign out of GOG?", text: "Your library and downloaded games stay. GoGetter can't check for updates until you sign in again.", yes: "Sign out", no: "Stay signed in" }) && await attempt(() => api("gog/sign-out", {}), "Signed out")) loadState();
   };
   return html`<main class="page settings"><h1>Settings</h1>
     <section><h2>GOG account</h2><div>${state.signed_in ? html`<p>Signed in. Last checked ${ago(state.last_check)}.</p><button onClick=${signOut}>Sign out</button>` : html`<${SignIn} />`}</div></section>
-    <section><h2>What to download</h2><div><p class="dim">For all games. You can give a single game its own choices in its Options.</p><${FilterEditor} value=${s} options=${state.options} onChange=${saveSettings} />
+    <section><h2>What to download</h2><div><p class="dim">For all games. You can give a single game its own choices in its Options.</p><${FilterEditor} value=${s} options=${state.options} onChange=${editSettings} />
       ${flip("save_serials", "Save serial numbers", "As a text file next to the game")}${flip("save_changelogs", "Save changelogs")}${flip("include_hidden", "Include games hidden on GOG", "Applies from the next check")}</div></section>
     <section><h2>Staying up to date</h2><div>
       ${flip("check_enabled", "Check GOG for updates regularly")}
-      ${s.check_enabled && html`<label class="field"><span>How often</span><select value=${s.check_hours} onChange=${(e) => saveSettings({ check_hours: Number(e.target.value) })}>${[...new Set([6, 12, 24, 72, 168, s.check_hours])].sort((a, b) => a - b).map((h) => html`<option value=${h}>${h < 24 ? `Every ${h} hours` : h === 24 ? "Every day" : h === 168 ? "Every week" : h % 24 ? `Every ${h} hours` : `Every ${h / 24} days`}</option>`)}</select></label>`}
+      ${s.check_enabled && html`<label class="field"><span>How often</span><select value=${s.check_hours} onChange=${(e) => editSettings({ check_hours: Number(e.target.value) })}>${[...new Set([6, 12, 24, 72, 168, s.check_hours])].sort((a, b) => a - b).map((h) => html`<option value=${h}>${h < 24 ? `Every ${h} hours` : h === 24 ? "Every day" : h === 168 ? "Every week" : h % 24 ? `Every ${h} hours` : `Every ${h / 24} days`}</option>`)}</select></label>`}
       <div class="subsection"><h3>Watched games</h3><p class="dim">Pick the games you care about most and have only those checked more often. Open a game and choose Watch, or select several in your library.</p>
         ${flip("watch_enabled", "Check watched games regularly")}
         ${s.watch_enabled && html`<${Field} name="watch_hours" label="Hours between checks" type="number" min="1" max="720" />`}
@@ -113,10 +126,13 @@ export function Settings() {
       <${Field} name="limit_rate" label="Speed limit in KB/s" type="number" min="0" hint="0 means no limit" /><${Field} name="retries" label="Retries for a failed file" type="number" min="0" max="50" /><${Field} name="reserve_gb" label="Keep free, in GB" type="number" min="0" hint="Downloads stop before using this" /></div>
       ${flip("extras_checksums", "Make checksums for extras", "GOG has none, so this lets Verify find damaged soundtracks and manuals")}</div></section>
     <section><h2>Folders</h2><div><p class="dim">Inside your downloads folder. If you change these, move existing files yourself or they'll be downloaded again. Placeholders: %gamename%, %gamename_firstletter%, %title_stripped%, %platform%, %dlcname%, %version%.</p>
-      <div class="fields"><${Field} name="subdir_game" label="Game" /><${Field} name="subdir_installers" label="Installers" hint="Empty means the game folder" /><${Field} name="subdir_extras" label="Extras" /><${Field} name="subdir_patches" label="Patches" /><${Field} name="subdir_language_packs" label="Language packs" /><${Field} name="subdir_dlc" label="DLC" /></div></div></section>
+      <div class="fields"><${Field} name="subdir_game" label="Game" required=${true} /><${Field} name="subdir_installers" label="Installers" hint="Empty means the game folder" /><${Field} name="subdir_extras" label="Extras" /><${Field} name="subdir_patches" label="Patches" /><${Field} name="subdir_language_packs" label="Language packs" /><${Field} name="subdir_dlc" label="DLC" /></div></div></section>
     <section><h2>Notifications</h2><div><${Field} name="webhook_url" label="Webhook address" type="url" placeholder="https://ntfy.sh/your-topic" hint="Works with ntfy, Discord, Slack, Mattermost and anything that accepts JSON" />
       ${s.webhook_url && html`<button onClick=${() => attempt(() => api("settings/test-notification", { url: s.webhook_url }), "Test sent")}>Send a test</button>`}</div></section>
-    <section><h2>Appearance</h2><div><label class="field"><span>Colors</span><select value=${theme} onChange=${(e) => pickTheme(e.target.value)}><option value="">Match my device</option><option value="dark">Dark</option><option value="light">Light</option></select></label></div></section>
+    <section><h2>Appearance</h2><div><p class="dim">For this browser only. You see your pick right away; Save keeps it.</p>
+      <fieldset class="looks"><legend>Colors</legend>${THEMES.map(([id, name]) => html`<label class="look" key=${id}><input type="radio" name="theme" checked=${s.theme === id} onChange=${() => editSettings({ theme: id })} /><${Swatch} themes=${id ? [id] : ["dark", "light"]} /><span>${name}</span></label>`)}</fieldset>
+      <fieldset class="looks icons"><legend>Icon</legend>${ICONS.map(([id, name]) => html`<label class="look" key=${id}><input type="radio" name="icon" checked=${s.icon === id} onChange=${() => editSettings({ icon: id })} /><img src=${`icons/${id}.svg`} alt="" /><span>${name}</span></label>`)}</fieldset></div></section>
     <section><h2>Activity</h2><div>${events.length ? html`<ul class="activity">${events.slice(0, 30).map((e) => html`<li data-kind=${e.kind}><span>${e.slug ? html`<a href=${`#/game/${e.slug}`}>${e.text}</a>` : e.text}</span><time title=${when(e.ts)}>${ago(e.ts)}</time></li>`)}</ul>` : html`<p class="dim">Downloads, updates and problems will be listed here.</p>`}</div></section>
-    <section><h2>About</h2><div><p>GoGetter uses ${state.lgog_version ? html`<a href="https://github.com/Sude-/lgogdownloader" target="_blank" rel="noreferrer">${state.lgog_version}</a>` : "lgogdownloader, which isn't answering. Check the container's log"}. It isn't affiliated with GOG.</p>${state.protected && html`<button onClick=${async () => { await attempt(() => api("session", {}, "DELETE")); set({ locked: true }); }}>Lock GoGetter</button>`}</div></section></main>`;
+    <section><h2>About</h2><div><p>GoGetter uses ${state.lgog_version ? html`<a href="https://github.com/Sude-/lgogdownloader" target="_blank" rel="noreferrer">${state.lgog_version}</a>` : "lgogdownloader, which isn't answering. Check the container's log"}. It isn't affiliated with GOG.</p>${state.protected && html`<button onClick=${async () => { await attempt(() => api("session", {}, "DELETE")); set({ locked: true }); }}>Lock GoGetter</button>`}</div></section>
+    <${SaveBar} /></main>`;
 }

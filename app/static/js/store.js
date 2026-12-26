@@ -1,8 +1,9 @@
 // Shared state, the API client and live updates.
 import { useEffect, useState } from "../vendor/preact-htm.js";
+import { keepLook, savedLook, showLook } from "./look.js";
 import { prepare, setLanguages } from "./search.js";
 
-export const store = { ready: false, locked: false, state: null, games: [], jobs: { active: [], recent: [] }, toasts: [], offline: false, tick: {} };
+export const store = { ready: false, locked: false, state: null, games: [], jobs: { active: [], recent: [] }, toasts: [], offline: false, tick: {}, draft: {} };
 const subs = new Set();
 let scheduled = false;
 export function set(patch) {
@@ -56,11 +57,37 @@ export async function loadState() {
 }
 export async function loadGames() { set({ games: (await api("library")).map(prepare) }); }
 export async function loadJobs() { set({ jobs: await api("jobs") }); }
-export async function saveSettings(patch) {
-  const settings = await attempt(() => api("settings", patch), "Saved");
-  if (settings) set({ state: { ...store.state, settings } });
-  return !!settings;
+// Settings are edited as a draft: nothing takes effect until Save, except the look, which is shown as a preview.
+let look = savedLook();
+const savedSettings = () => ({ ...store.state.settings, ...look });
+export const settingsNow = () => ({ ...savedSettings(), ...store.draft });
+export function editSettings(patch) {
+  const saved = savedSettings(), draft = { ...store.draft };
+  for (const [k, v] of Object.entries(patch)) {
+    if (JSON.stringify(v) === JSON.stringify(saved[k])) delete draft[k]; else draft[k] = v;
+  }
+  set({ draft });
+  showLook(settingsNow());
 }
+export function discardSettings() {
+  set({ draft: {} });
+  showLook(look);
+}
+export async function saveSettings() {
+  const sent = store.draft, { theme, icon, ...settings } = sent;
+  if (Object.keys(settings).length) {
+    const after = await attempt(() => api("settings", settings));
+    if (!after) return false;
+    set({ state: { ...store.state, settings: after } });
+  }
+  look = { theme: theme ?? look.theme, icon: icon ?? look.icon };
+  keepLook(look);
+  // Keep anything changed while the request was on its way.
+  set({ draft: Object.fromEntries(Object.entries(store.draft).filter(([k, v]) => v !== sent[k])) });
+  toast("Settings saved");
+  return true;
+}
+addEventListener("beforeunload", (e) => { if (Object.keys(store.draft).length) e.preventDefault(); });
 
 const dirty = new Set();
 let rowTimer;

@@ -1,0 +1,57 @@
+// Clicks through Settings against a running demo and takes screenshots. BASE=http://… OUT=folder node tests/preview.cjs
+const { chromium } = require("playwright");
+const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT || "shots";
+(async () => {
+  const b = await chromium.launch(), problems = [];
+  const open = async (viewport = { width: 1280, height: 860 }) => {
+    const c = await b.newContext({ viewport, colorScheme: "dark" }), p = await c.newPage();
+    p.setDefaultTimeout(8000);
+    p.on("pageerror", (e) => problems.push(e.message));
+    p.on("console", (m) => m.type() === "error" && !/400/.test(m.text()) && problems.push(m.text()));
+    return p;
+  };
+  const shot = (p, n, o = {}) => p.screenshot({ path: `${out}/${n}.png`, ...o });
+  const p = await open(), bar = p.locator(".save-bar");
+  const step = async (name, fn) => { try { await fn(); console.log("ok  ", name); } catch (e) { problems.push(`${name}: ${e.message.split("\n")[0]}`); await shot(p, `fail-${name.replace(/\W+/g, "-")}`); } };
+  const expect = (ok, what) => { if (!ok) throw Error(what); };
+  const server = async () => (await (await fetch(`${base}/api/state`)).json()).settings;
+  const save = () => bar.getByRole("button", { name: "Save" }), discard = () => bar.getByRole("button", { name: "Discard" });
+  const threads = p.getByLabel("Files at the same time"), theme = () => p.evaluate(() => document.documentElement.dataset.theme || "");
+  await p.goto(`${base}/#/settings`); await bar.waitFor();
+
+  await step("nothing to save at first", async () => { expect(await save().isDisabled() && await discard().isDisabled(), "buttons enabled"); });
+  await step("edits wait for Save", async () => {
+    await threads.fill("6"); await p.getByLabel("Save changelogs").click(); await bar.getByText("2 unsaved changes").waitFor();
+    expect((await server()).threads === 4, "saved too early"); await shot(p, "unsaved");
+  });
+  await step("typing the old value back is not a change", async () => { await threads.fill("4"); await bar.getByText("1 unsaved change").waitFor(); await threads.fill("6"); });
+  await step("draft survives other pages", async () => {
+    await p.getByRole("link", { name: "Storage" }).click(); await p.getByText("Some settings aren't saved yet").waitFor(); await shot(p, "reminder");
+    await p.getByRole("link", { name: "Go back to them" }).click(); expect(await threads.inputValue() === "6", "lost the edit");
+  });
+  await step("discard", async () => { await discard().click(); expect(await threads.inputValue() === "4", "not reverted"); expect((await server()).save_changelogs === true, "changed"); });
+  await step("save", async () => { await threads.fill("6"); await save().click(); await p.getByText("Settings saved").waitFor(); expect((await server()).threads === 6, "not saved"); await bar.getByText("All changes saved").waitFor(); });
+  await step("invalid number is refused", async () => { await threads.fill("99"); await save().click(); await p.waitForTimeout(300); expect((await server()).threads === 6, "saved"); await bar.getByText("1 unsaved change").waitFor(); });
+  await step("server refusal keeps the draft", async () => { await threads.fill("6"); await p.getByLabel("Game", { exact: true }).fill("x"); await save().click(); await p.getByText("include %gamename%").waitFor(); await bar.getByText("1 unsaved change").waitFor(); await discard().click(); });
+  await step("look previews, reverts and persists", async () => {
+    await p.getByText("Galaxy", { exact: true }).click(); expect(await theme() === "galaxy", "no preview");
+    await discard().click(); expect(await theme() === "", "not reverted");
+    await p.getByText("Galaxy", { exact: true }).click(); await p.getByText("Planet", { exact: true }).click(); await save().click(); await bar.getByText("All changes saved").waitFor();
+    await p.reload(); await bar.waitFor(); expect(await theme() === "galaxy", "theme lost");
+    expect(/planet/.test(await p.locator("link[rel=icon]").getAttribute("href")) && /planet/.test(await p.locator(".brand img").getAttribute("src")), "icon lost");
+  });
+  await p.locator(".icons").scrollIntoViewIfNeeded(); await shot(p, "appearance");
+
+  const looks = [["dark", "shelf"], ["light", "shelf"], ["amethyst", "dpad"], ["lilac", "letter"], ["galaxy", "planet"], ["oxblood", "fetch"], ["midnight", "shelf"]];
+  await Promise.all(looks.map(async ([t, i]) => {
+    const q = await open();
+    await q.addInitScript(([t, i]) => { localStorage.setItem("theme", t); localStorage.setItem("icon", i); }, [t, i]);
+    await q.goto(base); await q.waitForSelector(".covers img"); await q.waitForTimeout(2500); await shot(q, `library-${t}`);
+    await q.goto(`${base}/#/storage`); await q.waitForSelector(".disk"); await q.waitForTimeout(300); await shot(q, `storage-${t}`);
+  }));
+  const m = await open({ width: 390, height: 844 });
+  await m.goto(`${base}/#/settings`); await m.waitForSelector(".save-bar"); await m.locator(".looks").first().scrollIntoViewIfNeeded(); await shot(m, "mobile-appearance");
+  expect(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone page scrolls sideways");
+  await b.close();
+  if (problems.length) { console.log("PROBLEMS\n" + problems.join("\n")); process.exit(1); }
+})().catch((e) => { console.log(e); process.exit(1); });

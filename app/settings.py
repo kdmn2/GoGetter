@@ -35,6 +35,8 @@ DEFAULTS = {
     "window_enabled": False, "window_start": "01:00", "window_end": "07:00",
     "delete_old": False, "reserve_gb": 2, "webhook_url": "",
 }
+NUMBER_NAMES = {"threads": "Files at the same time", "limit_rate": "Speed limit", "retries": "Retries for a failed file",
+                "check_hours": "How often", "watch_hours": "Hours between checks", "reserve_gb": "Keep free"}
 TEMPLATE_VARS = {"platform", "gamename", "gamename_firstletter", "title", "title_stripped",
                  "dlcname", "dlc_title", "dlc_title_stripped", "version"}
 
@@ -109,9 +111,9 @@ def update(data):
             try:
                 value = int(value)
             except (TypeError, ValueError):
-                raise ValueError(f"{key} must be a whole number.")
+                raise ValueError(f"{NUMBER_NAMES[key]} must be a whole number.")
             if not lo <= value <= hi:
-                raise ValueError(f"{key} must be between {lo} and {hi}.")
+                raise ValueError(f"{NUMBER_NAMES[key]} must be between {lo} and {hi}.")
         cur[key] = value
     db.kv_set("settings", cur)
     return cur

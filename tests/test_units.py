@@ -88,3 +88,44 @@ def test_library_from_before_the_rename_is_kept(tmp_path, monkeypatch):
     assert sqlite3.connect(tmp_path / "gogetter.db").execute("SELECT x FROM t").fetchall() == [(7,)]
     config.ensure_dirs()  # a second start leaves it alone
     assert (tmp_path / "gogetter.db").exists()
+
+
+def _themes():
+    import re
+    from pathlib import Path
+    css = (Path(__file__).parent.parent / "app/static/style.css").read_text()
+    blocks = re.findall(r"(?:^|, )(?::root:not\(\[data-theme\]\)|\[data-theme=(\w+)\]) \{(.*?)\n\}", css, re.S | re.M)
+    return {name or "auto-light": dict(re.findall(r"--([\w-]+): ([^;]+);", body)) for name, body in blocks}
+
+
+def _contrast(a, b):
+    def light(c):
+        parts = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in parts)
+        return .2126 * r + .7152 * g + .0722 * b
+    hi, lo = sorted((light(a), light(b)), reverse=True)
+    return (hi + .05) / (lo + .05)
+
+
+def test_every_theme_is_complete_and_readable():
+    themes = _themes()
+    assert set(themes) >= {"dark", "light", "amethyst", "lilac", "galaxy", "oxblood", "midnight"}
+    weak = []
+    for name, t in themes.items():
+        assert set(t) == set(themes["dark"]), f"{name} must set the same names as dark"
+        pairs = [(fg, bg, 4.5) for fg in ("ink", "dim", "go-text", "good", "busy", "bad") for bg in ("mat", "sheet", "raised")]
+        pairs += [("go-ink", "go", 4.5), ("busy-ink", "busy", 4.5), ("edge", "mat", 3), ("edge", "sheet", 3)]
+        weak += [f"{name}: {fg} on {bg} {_contrast(t[fg], t[bg]):.2f}" for fg, bg, need in pairs if _contrast(t[fg], t[bg]) < need]
+        if _contrast("#ffffff", t["bad-fill"]) < 4.5:
+            weak.append(f"{name}: white on bad-fill")
+    assert not weak, "\n".join(weak)
+
+
+def test_every_theme_and_icon_on_offer_exists():
+    import re
+    from pathlib import Path
+    static = Path(__file__).parent.parent / "app/static"
+    look = (static / "js/look.js").read_text()
+    offered = [re.findall(r'\["(\w*)", "', re.search(rf"{n} = \[(.*?)\];", look, re.S)[1]) for n in ("THEMES", "ICONS")]
+    assert set(filter(None, offered[0])) == set(_themes()) - {"auto-light"}
+    assert set(offered[1]) == {p.stem for p in (static / "icons").glob("*.svg")}
