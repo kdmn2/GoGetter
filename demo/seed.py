@@ -1,0 +1,65 @@
+"""Fills an empty DEMO=1 instance: a signed-in account with some games downloaded and some outdated."""
+import json
+import os
+import time
+
+from app import config, db, lgog, library
+
+from . import fake_lgogdownloader as fake
+
+
+def run():
+    if db.one("SELECT 1 FROM games"):
+        return
+    for name in lgog.SESSION_FILES:
+        (config.LGOG_CONF / name).write_text("{}\n")
+    state = config.LGOG_CONF / "demo-state.json"
+    state.write_text(json.dumps({"release": 0}))
+    os.environ.setdefault("DEMO_DELAY", "0")
+    lgog.execute(["--update-cache"])
+    library.import_cache({})
+    slugs = [r["slug"] for r in db.rows("SELECT slug FROM games ORDER BY slug")]
+    now = time.time()
+    for slug in slugs:
+        db.run("UPDATE games SET first_seen=? WHERE slug=?", now - 86400 * (20 + fake.digest(slug) % 1500), slug)
+    here = [s for s in slugs if fake.digest(s) % 100 < 55 or fake.bumped(s, 1)]
+    partial = here[5] if len(here) > 5 else None
+    for slug in here:
+        files, _, _ = library.inspect(library.load(slug))
+        when = now - 86400 * (2 + fake.digest(slug) % 200)
+        for i, f in enumerate(x for x in files if x["wanted"]):
+            if slug == partial and i:
+                continue
+            path = config.DOWNLOAD_DIR / f["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            size = fake.exact_size(f["size"], f["name_on_disk"])
+            path.touch()
+            os.truncate(path, size // 2 if slug == partial else size)
+            os.utime(path, (when, when))
+        library.rescan(slug, record_complete=slug != partial, announce=False)
+    damaged = []
+    for slug in here[2:3]:
+        files, _, _ = library.inspect(library.load(slug))
+        damaged = [f["name_on_disk"] for f in files if f["state"] == "ok"][:1]
+    state.write_text(json.dumps({"release": 1, "damaged": damaged}))
+    lgog.execute(["--update-cache"])
+    listed = lgog.parse_list(lgog.execute(["--list", "games"])[1])
+    changes, _ = library.import_cache(listed)
+    for slug, title, what in changes:
+        db.event("update", f"{title} changed on GOG: {what}", slug)
+    leftovers = config.DOWNLOAD_DIR / "old_backup_2019"
+    leftovers.mkdir(parents=True, exist_ok=True)
+    (leftovers / "saves.tar.gz").touch()
+    os.truncate(leftovers / "saves.tar.gz", 734003200)
+    for tag, picks in (("Comfort games", (3, 11, 20)), ("Co-op nights", (7, 30)), ("Finished", (1, 14, 25, 40))):
+        for i in picks:
+            if i < len(slugs):
+                db.run("INSERT OR IGNORE INTO game_tags VALUES(?,?)", slugs[i], tag)
+    for i in (3, 9, 22):
+        if i < len(slugs):
+            db.run("UPDATE games SET favorite=1 WHERE slug=?", slugs[i])
+    for slug in ("stardew_valley", "hollow_knight", "beyond_good_and_evil"):
+        db.run("UPDATE games SET watched=1 WHERE slug=?", slug)
+    db.kv_set("last_check", now)
+    db.kv_set("last_watch", now)
+    os.environ.pop("DEMO_DELAY", None)

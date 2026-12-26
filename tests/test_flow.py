@@ -1,0 +1,225 @@
+"""End to end: refresh, download, update, verify, repair, delete, sign-in."""
+import json
+import os
+import time
+
+SLUG = "beyond_good_and_evil"
+
+
+def row(app, slug=SLUG):
+    return app.get(f"/api/library/{slug}").json()
+
+
+def act(app, action, value=None, slugs=(SLUG,)):
+    r = app.post("/api/games/action", json={"slugs": list(slugs), "action": action, "value": value})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def set_release(n, **extra):
+    from app import config
+    (config.LGOG_CONF / "demo-state.json").write_text(json.dumps({"release": n, **extra}))
+
+
+def test_refresh_fills_library(app, finish):
+    assert app.post("/api/refresh", json={}).status_code == 200
+    assert finish()[0]["state"] == "done"
+    lib = app.get("/api/library").json()
+    assert len(lib) == 72 and all(g["status"] in ("none", "unavailable") for g in lib)
+
+
+def test_download_matches_what_lgogdownloader_wrote(app, finish):
+    act(app, "download")
+    job = finish()[0]
+    assert job["state"] == "done", job
+    g = row(app)
+    assert g["status"] == "current" and g["have"] == g["wanted"] and job["bytes"] > 0
+
+
+def test_new_release_is_an_update_and_old_files_are_found(app, finish):
+    from demo.fake_lgogdownloader import bumped
+    release = next(n for n in range(1, 40) if bumped(SLUG, n))
+    set_release(release)
+    app.post("/api/refresh", json={})
+    finish()
+    g = row(app)
+    assert g["status"] == "update" and g["missing"] < g["size"]
+    assert any("changed on GOG" in e["text"] for e in app.get(f"/api/games/{SLUG}").json()["events"])
+    act(app, "download")
+    assert finish()[0]["message"].startswith("Updated")
+    g = row(app)
+    assert g["status"] == "current" and g["old_count"] >= 1
+    freed = act(app, "delete_old")["freed"]
+    assert freed == g["old"] and row(app)["old_count"] == 0 and row(app)["status"] == "current"
+
+
+def test_details_older_than_gog_are_healed(app, finish):
+    """GOG releases a version between our check and the download."""
+    from app import config
+    from demo.fake_lgogdownloader import bumped
+    cur = json.loads((config.LGOG_CONF / "demo-state.json").read_text())["release"]
+    nxt = next(n for n in range(cur + 1, cur + 60) if bumped(SLUG, n) > bumped(SLUG, cur))
+    set_release(nxt)
+    act(app, "download")
+    assert finish()[0]["state"] == "done"
+    assert row(app)["status"] == "current"
+
+
+def test_verify_finds_damage_and_repair_fixes_it(app, finish):
+    from app import config
+    game = app.get(f"/api/games/{SLUG}").json()
+    bad = next(f["name_on_disk"] for f in game["files"] if f["state"] == "ok")
+    release = json.loads((config.LGOG_CONF / "demo-state.json").read_text())["release"]
+    set_release(release, damaged=[bad])
+    act(app, "verify")
+    job = finish()[0]
+    assert job["state"] == "failed" and bad in job["message"] and row(app)["damaged"] == 1
+    act(app, "repair")
+    finish()
+    assert row(app)["damaged"] == 0
+
+
+def test_skipped_file_is_not_downloaded(app, finish):
+    slug = "stronghold"
+    files = app.get(f"/api/games/{slug}").json()["files"]
+    extra = next(f for f in files if f["wanted"] and f["type"] == "extra")
+    app.post(f"/api/games/{slug}/skip", json={"key": extra["key"], "skip": True})
+    act(app, "download", slugs=[slug])
+    assert finish()[0]["state"] == "done"
+    after = {f["key"]: f for f in app.get(f"/api/games/{slug}").json()["files"]}
+    assert after[extra["key"]]["state"] == "missing" and row(app, slug)["status"] == "current"
+
+
+def test_single_file_download_and_browser_fetch(app, finish):
+    slug = "nox"
+    f = next(f for f in app.get(f"/api/games/{slug}").json()["files"] if f["type"] == "extra")
+    app.post(f"/api/games/{slug}/files", json={"keys": [f["key"]]})
+    assert finish()[0]["state"] == "done"
+    assert row(app, slug)["status"] == "partial"
+    assert app.get(f"/api/games/{slug}/file", params={"path": f["path"]}).status_code == 200
+    assert app.get(f"/api/games/{slug}/file", params={"path": "../../config/gogetter.db"}).status_code == 404
+
+
+def test_delete_is_limited_to_the_games_own_files(app):
+    r = app.post(f"/api/games/{SLUG}/delete-files", json={"paths": ["stronghold/anything"]})
+    assert r.status_code == 400
+    act(app, "delete_all")
+    from app import config
+    assert row(app)["status"] == "none" and not (config.DOWNLOAD_DIR / SLUG).exists()
+    assert (config.DOWNLOAD_DIR / "stronghold").exists()
+
+
+def test_deleting_one_file_does_not_look_like_an_update(app):
+    slug = "stronghold"
+    f = next(f for f in app.get(f"/api/games/{slug}").json()["files"] if f["state"] == "ok")
+    app.post(f"/api/games/{slug}/delete-files", json={"paths": [f["path"]]})
+    assert row(app, slug)["status"] == "partial"
+
+
+def test_overrides_change_the_selection(app):
+    slug = "stardew_valley"
+    base = row(app, slug)
+    act(app, "overrides", {"platforms": ["linux"], "include": ["bi"]}, [slug])
+    assert row(app, slug)["size"] < base["size"] and row(app, slug)["custom"]
+    act(app, "overrides", None, [slug])
+    assert row(app, slug)["size"] == base["size"]
+
+
+def test_pause_keeps_and_resumes_the_job(app, finish):
+    os.environ["DEMO_SPEED"] = "300"
+    act(app, "download", slugs=["simcity_3000"])
+    from app import config
+    for _ in range(200):
+        if any((config.DOWNLOAD_DIR / "simcity_3000").rglob("*.exe")):
+            break
+        time.sleep(0.02)
+    app.post("/api/jobs/pause", json={"paused": True})
+    for _ in range(200):
+        active = app.get("/api/jobs").json()["active"]
+        if active and active[0]["state"] == "queued":
+            break
+        time.sleep(0.05)
+    assert active[0]["state"] == "queued"
+    os.environ["DEMO_SPEED"] = "60000"
+    app.post("/api/jobs/pause", json={"paused": False})
+    assert finish()[0]["state"] == "done" and row(app, "simcity_3000")["status"] == "current"
+
+
+def test_sign_in_with_code(app, finish):
+    app.post("/api/gog/sign-out", json={})
+    assert not app.get("/api/state").json()["signed_in"]
+    act(app, "download", slugs=["diablo"])
+    assert "sign in" in finish()[0]["message"]
+    app.post("/api/gog/login", json={"email": "a@example.com", "password": "secret"})
+
+    def until(state):
+        for _ in range(200):
+            v = app.get("/api/state").json()["login"]
+            if v["state"] == state:
+                return v
+            time.sleep(0.05)
+        raise AssertionError(v)
+    until("need_code")
+    assert app.post("/api/gog/answer", json={"value": "12"}).status_code == 400
+    app.post("/api/gog/answer", json={"value": "1234"})
+    until("done")
+    finish()
+    assert app.get("/api/state").json()["signed_in"]
+    # A failed attempt keeps the working session.
+    app.post("/api/gog/login", json={"email": "a@example.com", "password": "wrong"})
+    until("failed")
+    assert app.get("/api/state").json()["signed_in"]
+    app.post("/api/gog/login", json={})
+    assert until("need_url")["url"].startswith("https://auth.gog.com/auth?")
+    app.post("/api/gog/cancel", json={})
+
+
+def test_watched_games_are_checked_on_their_own_interval(app, finish):
+    from app import db, jobs, settings
+    from demo.fake_lgogdownloader import bumped
+    slugs = ["pharaoh_cleopatra", "nox"]
+    act(app, "watched", True, slugs)
+    release = next(n for n in range(100, 160) if bumped(slugs[0], n) > bumped(slugs[0], n - 1))
+    set_release(release - 1)
+    app.post("/api/refresh", json={})
+    finish()
+    act(app, "download", slugs=slugs[:1])
+    finish()
+    other = app.get("/api/games/stronghold").json()["files"]
+    set_release(release)
+    assert app.post("/api/refresh-watched", json={}).status_code == 200
+    job = finish()[0]
+    assert job["type"] == "watch" and job["message"].startswith("2 watched games checked")
+    assert row(app, slugs[0])["status"] == "update"
+    assert [f["name_on_disk"] for f in app.get("/api/games/stronghold").json()["files"]] == [f["name_on_disk"] for f in other]
+
+    # Due after watch_hours, not before; and automatic downloads follow the game's own choice.
+    settings.update({"check_enabled": False, "watch_hours": 6})
+    act(app, "auto_update", True, slugs[:1])
+    db.kv_set("last_watch_attempt", 0)
+    db.kv_set("last_watch", time.time() - 5 * 3600)
+    jobs.schedule_once()
+    assert not app.get("/api/jobs").json()["active"]
+    db.kv_set("last_watch", time.time() - 7 * 3600)
+    jobs.schedule_once()
+    recent = finish()
+    assert {j["type"] for j in recent[:2]} == {"watch", "download"} and row(app, slugs[0])["status"] == "current"
+
+
+def test_no_second_check_while_the_first_load_runs(app):
+    """The first load can outlast the scheduler's tick, before any check has been recorded."""
+    from app import db, jobs
+    db.kv_set("last_check", 0)
+    db.kv_set("last_check_attempt", 0)
+    running = db.run("INSERT INTO jobs(type,title,params,state,position,trigger,created) "
+                     "VALUES('refresh','Load','{}','running',0,'manual',?)", time.time()).lastrowid
+    try:
+        jobs.schedule_once()
+        assert [j["id"] for j in app.get("/api/jobs").json()["active"]] == [running]
+    finally:
+        db.run("DELETE FROM jobs WHERE id=?", running)
+
+
+def test_requests_from_other_sites_are_refused(app):
+    r = app.post("/api/refresh", json={}, headers={"origin": "https://evil.example"})
+    assert r.status_code == 403

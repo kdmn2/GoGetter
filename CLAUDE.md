@@ -1,0 +1,85 @@
+# GoGetter
+
+Self-hosted web app that searches, downloads and updates a GOG library by driving
+[lgogdownloader](https://github.com/Sude-/lgogdownloader). Ships as one Docker container.
+User documentation is in `README.md`.
+
+## Testing and deployment
+
+- **The owner tests on their Unraid NAS, not on the development machine.** Don't start containers, the demo
+  server or test runs on the development machine unless asked.
+- Pushing to `main` runs `.github/workflows/build.yml`: pytest and the search tests, then a build that
+  publishes `ghcr.io/kdmn2/gogetter:latest` (and `sha-…`; a `v1.2.3` tag also publishes `1.2.3`). A failed
+  test blocks the image. Check the run with `gh run list` and `gh run view --log-failed`.
+- The NAS picks up a new image through Docker, Check for Updates. A pushed change isn't live there until then.
+- The commands CI runs:
+
+  ```bash
+  python -m pytest -q                       # one test: -k name
+  node --test tests/search.test.mjs
+  ```
+
+## Never publish
+
+This repository is public. `config/` holds the GOG session (`cookies.txt`, `galaxy_tokens.json`) and the
+library database; `downloads/` and `data/` are also ignored. Never commit them, and keep LAN addresses,
+personal paths and email addresses out of code, docs and commits.
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `app/main.py` | FastAPI routes, request guard (JSON only, same origin, password), startup |
+| `app/jobs.py` | Queue, worker thread, scheduler, all job types, webhooks |
+| `app/lgog.py` | Runs lgogdownloader, parses its output, protects the session files |
+| `app/login.py` | Drives its interactive sign-in through a pseudo-terminal |
+| `app/library.py` | What GOG offers versus what is on disk: paths, selection, status, deletion |
+| `app/settings.py` | Defaults and validation; writes lgogdownloader's `config.cfg` and `blacklist.txt` |
+| `app/metadata.py` | Artwork, genres and ratings from GOG's public API |
+| `app/db.py`, `bus.py`, `auth.py`, `config.py` | SQLite, live updates (SSE), password, paths and environment |
+| `app/static/` | UI: Preact + htm as plain ES modules, no build step; `js/search.js` is the query language |
+| `demo/` | Simulated lgogdownloader and sample catalogue, for demo mode **and** the tests |
+| `unraid/` | Unraid template and icon |
+| `Dockerfile`, `entrypoint.sh` | Builds lgogdownloader from its tag; runs the app as `PUID:PGID` |
+
+## lgogdownloader traps
+
+The code is shaped by these. Check them before simplifying anything.
+
+- A failed login check deletes its cookies, even on a network blip. Every run is preceded by
+  `--check-login-status`, and the session files are backed up and restored.
+- Only one process may run at a time, because they share the session (`lgog.run_lock`).
+- Downloads exit 0 even when they fail. Success is judged by looking at the disk.
+- GOG's API rounds sizes to whole MiB. Compare with the XML `total_size`, or allow a tolerance.
+- GOG clears its "updated" flags once details are read, so `--list games --exclude d` runs before
+  `--update-cache`.
+- `--limit-rate` applies per thread; the setting is divided by the thread count.
+- The cache doesn't contain local paths, so `library.py` repeats the path templates in Python. If
+  `LGOG_VERSION` in the `Dockerfile` changes, recheck templates, output parsing (`lgog.py`), login prompts
+  (`login.py`) and the simulator.
+
+## Behaviour to keep
+
+- Nothing downloads by itself unless automatic downloads are on. The first library load never counts
+  games as newly bought, or turning on that setting would fetch everything.
+- The scheduler ticks every 30 seconds, and a first load of about 400 games takes several minutes. Don't queue
+  a check while one is queued or running.
+- Old installers are kept until the user deletes them; GOG doesn't offer old versions.
+- Deletion only accepts files that `library.inspect()` attributes to that game, inside `/downloads`.
+- "No matching files" (`unavailable`) means the platform, language or content settings exclude every file. It
+  isn't an error.
+- `config.ensure_dirs()` renames `keepsake.db`, from the app's first name, to `gogetter.db`. Keep it.
+- New database columns need a migration in `db.py`; users have existing databases.
+
+## Conventions
+
+- Python: standard library first; dependencies are only FastAPI, Uvicorn and Pillow. Raise `ValueError` with a
+  sentence the user can act on, and it becomes a 400 shown in the UI.
+- UI colours are the custom properties at the top of `style.css`, for both dark and light. Marigold (`--go`)
+  is reserved for "there is something to download". The only typeface is Archivo.
+- UI text: sentence case, plain verbs, and say what to do next when something fails.
+- The page's Content-Security-Policy allows only its own origin: no CDNs, remote fonts or remote images.
+- Every behaviour change gets a test in `tests/`. If real lgogdownloader output differs from the simulator, fix
+  `demo/fake_lgogdownloader.py` too.
+- A new container setting goes in the `README.md` table, `docker-compose.yml` if common, and
+  `unraid/gogetter.xml`.

@@ -1,0 +1,90 @@
+import pytest
+
+from app import jobs, lgog, library, metadata, settings
+
+
+def test_threaded_progress():
+    p = lgog.Parser()
+    for line in ("\x1b[J\r", "#0 setup_a.exe", " 45% [====      ] 180.00/400.00MiB @ 12.50MiB/s ETA: 17s",
+                 "#1 setup_b.exe", "  0% [          ] 0.00/0.00MiB @ -nanKiB/s ETA: 0s",
+                 "Total: 13.00MiB/s | Remaining: 4 (3.20 GiB) ETA: 4m 01s"):
+        assert p.feed(line) is None, line
+    snap = p.snapshot()
+    assert snap["files"][0]["done"] == 180 << 20 and snap["files"][1]["rate"] == 0
+    assert snap["remaining"] == 4 and snap["rate"] == 13 << 20 and snap["eta"] == "4m 01s"
+    p.feed("#0: Finished")
+    assert len(p.snapshot()["files"]) == 1
+
+
+def test_messages():
+    p = lgog.Parser()
+    p.feed("2026-Dec-25 10:00:00 [Thread #0] Download complete: setup a.exe (@ 9.00MiB/s)")
+    p.feed("\x1b[33m2026-Dec-25 10:00:00 [Thread #0] Download complete (Timeout was reached): b.bin\x1b[0m")
+    assert p.completed == ["setup a.exe"] and p.failed == ["b.bin"] and "Timeout" in p.errors[0]
+
+
+def test_status_lines():
+    p = lgog.Parser()
+    p.feed("OK game_a setup a (1).exe 1234 " + "a" * 32)
+    p.feed("ND game_a missing.exe")
+    assert [(r["code"], r["name"]) for r in p.results] == [("OK", "setup a (1).exe"), ("ND", "missing.exe")]
+
+
+def test_game_list_flags():
+    got = lgog.parse_list(["\x1b[32malpha [2]\x1b[0m", "\x1b[01;34mbeta\x1b[0m", "gamma", "+> alpha_dlc", "Getting product data 1 / 2"])
+    assert got == {"alpha": (2, False), "beta": (0, True), "gamma": (0, False)}
+
+
+def _f(**kw):
+    return {"key": str(kw), "code": "bi", "type": "installer", "owner": "g", "platform": 1, "language": 1, **kw}
+
+
+def test_first_available_platform():
+    flt = {**settings.FILTER_DEFAULTS, "platforms": ["linux", "windows"], "platform_mode": "first"}
+    both = [_f(platform=1), _f(platform=4)]
+    library.mark_wanted(both, flt)
+    assert [f["wanted"] for f in both] == [False, True]
+    only = [_f(platform=1)]
+    library.mark_wanted(only, flt)
+    assert only[0]["wanted"]
+
+
+def test_paths_follow_templates():
+    conf = {**settings.DEFAULTS, "subdir_game": "%gamename_firstletter%/%gamename%", "subdir_installers": "%platform%"}
+    f = _f(dlc=True, base_slug="7th_guest", base_title="7th", owner="7th_dlc", owner_title="DLC", version="1", name_on_disk="a.sh", platform=4)
+    assert library.file_relpath(f, conf) == "0/7th_guest/dlc/7th_dlc/linux/a.sh"
+
+
+@pytest.mark.parametrize("now,ok", [("23:30", True), ("03:00", True), ("12:00", False)])
+def test_window_over_midnight(now, ok):
+    assert jobs.in_window({"window_enabled": True, "window_start": "23:00", "window_end": "06:00"}, now) is ok
+
+
+def test_descriptions_become_text():
+    assert metadata.plain_text("<p>One<br>two</p><script>x()</script><ul><li>a &amp; b</li></ul>") == "One\ntwo\n\n• a & b"
+
+
+@pytest.mark.parametrize("bad", [{"subdir_game": "all"}, {"subdir_game": "../%gamename%"}, {"threads": 99}, {"platforms": []}, {"nope": 1}])
+def test_settings_are_validated(bad, app):
+    with pytest.raises(ValueError):
+        from app import settings as live
+        live.update(bad)
+
+
+def test_library_from_before_the_rename_is_kept(tmp_path, monkeypatch):
+    import sqlite3
+    from app import config
+    for name in ("LGOG_CONF", "LGOG_CACHE", "LGOG_XML", "IMAGE_DIR", "LOG_DIR"):
+        monkeypatch.setattr(config, name, tmp_path / name)
+    monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "gogetter.db")
+    old = sqlite3.connect(tmp_path / "keepsake.db")
+    old.execute("CREATE TABLE t(x)")
+    old.execute("INSERT INTO t VALUES(7)")
+    old.commit()
+    old.close()
+    config.ensure_dirs()
+    assert not (tmp_path / "keepsake.db").exists()
+    assert sqlite3.connect(tmp_path / "gogetter.db").execute("SELECT x FROM t").fetchall() == [(7,)]
+    config.ensure_dirs()  # a second start leaves it alone
+    assert (tmp_path / "gogetter.db").exists()

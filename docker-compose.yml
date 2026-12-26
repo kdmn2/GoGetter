@@ -1,0 +1,16 @@
+services:
+  gogetter:
+    image: ghcr.io/kdmn2/gogetter:latest
+    # build: .                     # use this instead of image to build it yourself
+    container_name: gogetter
+    restart: unless-stopped
+    ports:
+      - "8095:8080"
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: Europe/Warsaw
+      # APP_PASSWORD: choose-one   # set this if anyone else can reach the port
+    volumes:
+      - ./config:/config
+      - ./downloads:/downloads     # change the left side to where your games should live
