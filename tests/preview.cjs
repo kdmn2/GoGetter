@@ -63,15 +63,17 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
 
   await step("linux status", async () => {
     const lib = await (await fetch(`${base}/api/library`)).json(), g = lib.find((x) => !x.hidden && !x.linux && x.local > 0);
-    await p.goto(`${base}/#/game/${g.slug}`); await p.getByLabel("Linux status", { exact: true }).selectOption("needs-work"); await p.getByText("Linux status saved").waitFor();
+    await p.goto(`${base}/#/game/${g.slug}`); await p.reload(); await p.getByLabel("Linux status", { exact: true }).selectOption("needs-work"); await p.getByText("Linux status saved").waitFor();
     expect(/protondb\.com\/search\?q=\w/.test(await p.getByRole("link", { name: "Search ProtonDB" }).getAttribute("href")), "bad ProtonDB link"); await p.waitForTimeout(400); await shot(p, "linux-game");
     expect((await (await fetch(`${base}/api/library/${g.slug}`)).json()).linux === "needs-work", "not saved");
     await p.getByRole("button", { name: "Close" }).click(); await p.locator("aside").getByText("Needs work", { exact: true }).click();
     await p.waitForFunction(() => /^2 of/.test(document.querySelector(".toolbar p").textContent)); await shot(p, "linux-filter");
     for (const i of [0, 1]) await p.locator(".covers li .pick input").nth(i).click();
+    await p.getByText("2 games selected").waitFor();
     await p.getByLabel("More actions for the selection").click(); await p.getByRole("button", { name: "Set Linux status" }).click(); await p.waitForTimeout(300); await shot(p, "linux-bulk");
     await p.getByRole("button", { name: "Ported", exact: true }).click(); await p.getByText("2 games set to").waitFor();
     expect((await (await fetch(`${base}/api/library`)).json()).filter((x) => x.linux === "ported").length === 3, "bulk not saved");
+    await p.goto(base); await p.getByRole("button", { name: "Table", exact: true }).click(); await p.waitForTimeout(300); await shot(p, "table-linux"); await p.getByRole("button", { name: "Covers", exact: true }).click();
   });
   await step("nightly file check", async () => {
     await p.goto(`${base}/#/settings`); await p.getByText("Check a few games every night").click(); await p.getByLabel("Games each night").fill("3"); await p.getByLabel("Start at").scrollIntoViewIfNeeded(); await shot(p, "nightly-check");

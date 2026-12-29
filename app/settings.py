@@ -38,7 +38,7 @@ DEFAULTS = {
 }
 NUMBER_NAMES = {"threads": "Files at the same time", "limit_rate": "Speed limit", "retries": "Retries for a failed file",
                 "check_hours": "How often", "watch_hours": "Hours between checks", "reserve_gb": "Keep free",
-                "verify_games": "Games each night", "verify_days": "Days before checking a game again"}
+                "verify_games": "Games each night", "verify_days": "Days between checks"}
 TEMPLATE_VARS = {"platform", "gamename", "gamename_firstletter", "title", "title_stripped",
                  "dlcname", "dlc_title", "dlc_title_stripped", "version"}
 

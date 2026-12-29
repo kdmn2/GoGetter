@@ -120,11 +120,11 @@ function Table({ games, picks, onPick, query, setQuery, sort }) {
     const dir = on ? ((natural ? !sort.flip : sort.flip) ? "descending" : "ascending") : undefined;
     return html`<th class=${cls} aria-sort=${dir}><button class="link" onClick=${() => setQuery(setValues(query, "sort", [on && !sort.flip ? `-${key}` : key]))}>${label}${on && html`<${Icon} name=${dir === "ascending" ? "up" : "dn"} />`}</button></th>`;
   };
-  return html`<div class="table-wrap"><table class="games"><thead><tr><th><span class="sr">Select</span></th>${head("title", "Title")}<th>Status</th><th>Version</th><th>Platforms</th><th>Linux status</th><th>Genre</th>
+  return html`<div class="table-wrap"><table class="games"><thead><tr><th><span class="sr">Select</span></th>${head("title", "Title")}<th>Status</th><th>Version</th><th>Platforms</th><th>Genre</th>
     ${head("year", "Year", "num")}${head("rating", "Rating", "num")}${head("size", "Download", "num")}${head("disk", "On disk", "num")}</tr></thead>
     <tbody>${games.map((g) => html`<tr key=${g.slug} data-picked=${picks.has(g.slug)}><td><${Pick} game=${g} picked=${picks.has(g.slug)} onPick=${onPick} /></td>
       <td class="title"><a href=${`#/game/${g.slug}`}>${g.title}</a><${StoreLink} game=${g} />${g.tags.map((t) => html`<span class="tag">${t}</span>`)}</td>
-      <td><${Status} value=${g.status} /></td><td>${g.version}</td><td>${(g.platforms || []).map((p) => ({ windows: "Win", mac: "Mac", linux: "Linux" })[p]).join(", ")}</td><td>${LINUX[g.linux] || ""}</td>
+      <td><${Status} value=${g.status} /></td><td>${g.version}</td><td>${(g.platforms || []).map((p) => ({ windows: "Win", mac: "Mac", linux: "Linux" })[p]).join(", ")}${g.linux && html`<small class="verdict">On Linux: ${LINUX[g.linux].toLowerCase()}</small>`}</td>
       <td>${g.genres[0] || ""}</td><td class="num">${g.year || ""}</td><td class="num">${g.rating ? g.rating.toFixed(1) : ""}</td><td class="num">${bytes(g.size)}</td><td class="num">${g.local ? bytes(g.local) : ""}</td></tr>`)}</tbody></table></div>`;
 }
 
