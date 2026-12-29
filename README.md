@@ -7,7 +7,8 @@ A self-hosted web app that downloads your GOG games with
 - Pick games to watch, and get them checked every few hours.
 - Download updates for one game or all of them, with a queue you can pause and reorder.
 - Choose from several color themes and icons.
-- Verify files against GOG's checksums, and repair or clean up old versions.
+- Record how each game runs on Linux, and find the ones you haven't tried.
+- Verify files against GOG's checksums, by hand or a few games every night, and repair or clean up old versions.
 
 GoGetter is not affiliated with GOG.
 
@@ -67,6 +68,22 @@ Mount your existing games folder as `/downloads`. Files are recognised if the fo
 - Checks only *tell* you about updates unless you turn on automatic downloads, for everything or per game.
 - The previous installer is kept until you delete it, because GOG doesn't offer old versions.
 
+## Finding damaged files
+
+Turn on **Check a few games every night** under Settings, Checking your files. GoGetter then works through your
+downloaded games, longest unchecked first, and compares each with GOG's checksums. You're notified about damage;
+nothing is changed until you choose Repair.
+
+- It reads every file, so it wakes the disks they're on. Choose the hour and the number of games to suit.
+- Only complete, up-to-date games are checked, because GOG has checksums for current files only.
+- A round starts within four hours of the set time. If the container is off then, that night is skipped.
+
+## Linux status
+
+Each game can be marked as Works, Needs work, Ported or Doesn't work, on its own screen or for a whole selection.
+These are your own verdicts; a link searches ProtonDB for other people's. The saved search **To try on Linux** lists
+downloaded games that GOG offers only for Windows and that you haven't marked.
+
 ## Search
 
 Words match titles, studios, series and tags. Filters can be combined, negated with `-`, and given several
@@ -78,13 +95,14 @@ platform:linux size:<2gb rating:>=4.5 sort:rating
 platform:windows-only status:downloaded
 tag:"co-op nights",finished has:old
 is:watched updated:<7d
+platform:windows-only linux:untried,needs-work
 file:soundtrack
 ```
 
 `platform:windows-only` finds games GOG offers for neither Linux nor Mac, whatever your download settings are.
 
-Filters: `status platform lang genre theme feature tag dev pub series title file note size disk year rating dlc
-added updated is has sort`. Press `/` to jump to the search box.
+Filters: `status platform linux lang genre theme feature tag dev pub series title file note size disk year rating dlc
+added updated verified is has sort`. Press `/` to jump to the search box.
 
 ## Good to know
 

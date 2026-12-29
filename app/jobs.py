@@ -418,6 +418,11 @@ def _problem(ctx, lacking):
     return JobFailed(f"Didn't finish: {names}")
 
 
+def _unchecked(slug):
+    """New files on disk: an earlier check says nothing about them, so they go first in the next round."""
+    db.run("UPDATE games SET checked_at=NULL, check_tried_at=NULL WHERE slug=?", slug)
+
+
 def do_download(ctx):
     g = _game(ctx.slug)
     files, _, status = library.inspect(g)
@@ -444,6 +449,8 @@ def do_download(ctx):
     if lacking:
         raise _problem(ctx, lacking)
     db.run("UPDATE games SET gog_flag=0, is_new=0 WHERE slug=?", ctx.slug)
+    if status != "current":
+        _unchecked(ctx.slug)
     version = library.load(ctx.slug)["summary"]["version"]
     text = f"{g['title']} updated" if was_update else f"{g['title']} downloaded"
     if was_update and before and version:
@@ -470,6 +477,7 @@ def do_files(ctx):
     lacking = _finish_download(ctx, targets)
     if lacking:
         raise _problem(ctx, lacking)
+    _unchecked(ctx.slug)
     db.event("done", f"{g['title']}: {len(targets)} chosen file{'s' if len(targets) != 1 else ''} downloaded", ctx.slug)
     return f"{len(targets)} file{'s' if len(targets) != 1 else ''} downloaded"
 
@@ -485,6 +493,7 @@ def _all_local_args(g):
 def do_verify(ctx):
     g = _game(ctx.slug)
     here = _all_local_args(g)
+    db.run("UPDATE games SET check_tried_at=? WHERE slug=?", time.time(), ctx.slug)
     ctx.run([*_game_args(ctx.slug), "--status", "--no-fast-status-check", "--platform", "all", "--language", "all",
              "--include", ",".join(sorted({f["code"] for f in here}))])
     if not ctx.parser.results:
@@ -500,6 +509,7 @@ def do_verify(ctx):
         db.run("UPDATE records SET verify=?, verified_at=? WHERE slug=? AND key=?", code, now, ctx.slug, f["key"])
         if code != "OK":
             bad.append(f["name_on_disk"])
+    db.run("UPDATE games SET checked_at=? WHERE slug=?", now, ctx.slug)
     if bad:
         db.event("problem", f"{g['title']}: {len(bad)} damaged or outdated file{'s' if len(bad) != 1 else ''}", ctx.slug)
         raise JobFailed(f"{len(bad)} of {len(here)} files don't match GOG's checksums: " + ", ".join(bad[:3]))
@@ -548,6 +558,35 @@ def _due(name, hours):
     return time.time() - last >= hours * 3600
 
 
+VERIFY_GRACE = 4 * 3600  # a container started at noon shouldn't begin last night's reading
+
+
+def verify_round(s, now=None):
+    """When tonight's round of file checks began, or None outside the hours it may start in."""
+    now = now or time.time()
+    clock = time.localtime(now)
+    hour, minute = map(int, s["verify_at"].split(":"))
+    for days_back in (0, 1):  # a round due at 23:00 may still start after midnight
+        start = time.mktime((clock.tm_year, clock.tm_mon, clock.tm_mday - days_back, hour, minute, 0, 0, 0, -1))
+        if 0 <= now - start < VERIFY_GRACE:
+            return start
+    return None
+
+
+def queue_verification(trigger="auto"):
+    """Queue the games checked longest ago. GOG only has checksums for current files, so others wait."""
+    s, now = settings.get(), time.time()
+    due = [r for r in db.rows(
+        "SELECT slug,title,summary FROM games WHERE owned=1 AND COALESCE(checked_at,0)<? AND COALESCE(check_tried_at,0)<? "
+        "AND slug NOT IN (SELECT slug FROM jobs WHERE type='verify' AND state IN ('queued','running')) "
+        "ORDER BY COALESCE(checked_at,0), COALESCE(check_tried_at,0), title",
+        now - s["verify_days"] * 86400, now - min(7, s["verify_days"]) * 86400)
+        if r["summary"] and json.loads(r["summary"])["status"] == "current"]
+    for r in due[:s["verify_games"]]:
+        enqueue("verify", r["slug"], r["title"], trigger=trigger)
+    return len(due[:s["verify_games"]])
+
+
 def schedule_once():
     s = settings.get()
     if not lgog.known_login():
@@ -561,6 +600,11 @@ def schedule_once():
             and not checking():
         db.kv_set("last_watch_attempt", time.time())
         enqueue("watch", title="Check watched games", trigger="auto", front=True)
+    began = verify_round(s) if s["verify_enabled"] else None
+    if began and db.kv_get("last_verify_round", 0) < began \
+            and not db.one("SELECT 1 FROM jobs WHERE type='verify' AND trigger='auto' AND state IN ('queued','running')"):
+        db.kv_set("last_verify_round", time.time())
+        queue_verification()
 
 
 def notify(text, url=None):

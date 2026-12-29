@@ -5,7 +5,7 @@ import { compile, prepare, run, selected, setValues, sorted, suggest, toggleValu
 const GB = 1024 ** 3;
 const game = (o) => prepare({ slug: "x", title: "X", genres: [], themes: [], features: [], tags: [], developers: [], publishers: [], platforms: [], languages: [], names: "", status: "none", auto_update: null, ...o });
 const games = [
-  game({ slug: "baldurs_gate", title: "Baldur's Gate", genres: ["Role-playing"], platforms: ["windows", "linux"], year: 1998, size: 14 * GB, status: "current", tags: ["Co-op nights"], developers: ["BioWare"], local: GB, watched: 1 }),
+  game({ slug: "baldurs_gate", linux: "works", checked_at: Date.now() / 1000 - 86400, title: "Baldur's Gate", genres: ["Role-playing"], platforms: ["windows", "linux"], year: 1998, size: 14 * GB, status: "current", tags: ["Co-op nights"], developers: ["BioWare"], local: GB, watched: 1 }),
   game({ slug: "pokus", title: "Pokús", genres: ["Strategy"], platforms: ["windows"], year: 2005, size: GB, rating: 4.6 }),
   game({ slug: "secret", title: "Secret", hidden: 1, year: 2001, size: 1 }),
 ];
@@ -18,6 +18,8 @@ for (const [q, want] of [
   ['tag:"co-op nights"', ["baldurs_gate"]], ["is:watched", ["baldurs_gate"]], ["is:hidden", ["secret"]],
   ["status:downloaded", ["baldurs_gate"]], ["sort:-size", ["pokus", "baldurs_gate"]], ["sort:size", ["baldurs_gate", "pokus"]],
   ["platform:linux gate", ["baldurs_gate"]],
+  ["linux:works", ["baldurs_gate"]], ["linux:untried", ["pokus"]], ["-linux:untried", ["baldurs_gate"]],
+  ["verified:<30d", ["baldurs_gate"]], ["-verified:<30d", ["pokus"]],
   ["platform:windows-only", ["pokus"]], ["-platform:windows-only", ["baldurs_gate"]], ["platform:windows", ["baldurs_gate", "pokus"]],
 ]) test(`search: ${q || "(empty)"}`, () => assert.deepEqual(find(q), want));
 

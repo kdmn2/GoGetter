@@ -69,6 +69,8 @@ The code is shaped by these. Check them before simplifying anything.
   a check while one is queued or running.
 - Old installers are kept until the user deletes them; GOG doesn't offer old versions.
 - Deletion only accepts files that `library.inspect()` attributes to that game, inside `/downloads`.
+- Nightly file checks are off by default (they wake the disks) and take only `current` games: GOG has checksums for
+  current files only, so an outdated game would look damaged.
 - "No matching files" (`unavailable`) means the platform, language or content settings exclude every file. It
   isn't an error.
 - `config.ensure_dirs()` renames `keepsake.db`, from the app's first name, to `gogetter.db`. Keep it.

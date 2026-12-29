@@ -103,6 +103,8 @@ export function Settings() {
   const [events, setEvents] = useState([]);
   useEffect(() => { api("activity").then(setEvents, () => {}); }, []);
   const flip = (name, label, hint) => html`<${Switch} label=${label} hint=${hint} checked=${s[name]} onChange=${(v) => editSettings({ [name]: v })} />`;
+  const complete = games.filter((g) => g.status === "current"), checked = complete.filter((g) => g.checked_at > Date.now() / 1000 - state.settings.verify_days * 86400);
+  const nights = Math.ceil(complete.length / Math.max(1, s.verify_games));
   const signOut = async () => {
     if (await confirmAction({ title: "Sign out of GOG?", text: "Your library and downloaded games stay. GoGetter can't check for updates until you sign in again.", yes: "Sign out", no: "Stay signed in" }) && await attempt(() => api("gog/sign-out", {}), "Signed out")) loadState();
   };
@@ -122,6 +124,11 @@ export function Settings() {
       ${flip("delete_old", "Delete the previous version after an update", "GOG doesn't offer old versions, so this can't be undone")}
       ${flip("window_enabled", "Limit automatic downloads to certain hours", "Downloads you start yourself always run")}
       ${s.window_enabled && html`<div class="row"><${Field} name="window_start" label="From" type="time" /><${Field} name="window_end" label="Until" type="time" /></div>`}</div></section>
+    <section><h2>Checking your files</h2><div><p class="dim">Compares downloaded games with GOG's checksums to find damaged files, starting with the ones checked longest ago. It reads every file, so it wakes the disks they're on. If something is damaged, you're notified and nothing is changed.</p>
+      ${flip("verify_enabled", "Check a few games every night")}
+      ${s.verify_enabled && html`<div class="fields"><${Field} name="verify_at" label="Start at" type="time" /><${Field} name="verify_games" label="Games each night" type="number" min="1" max="500" hint=${complete.length ? `All ${complete.length} take ${plural(nights, "night")}` : ""} /><${Field} name="verify_days" label="Days before checking a game again" type="number" min="1" max="3650" /></div>`}
+      ${complete.length ? html`<p>${checked.length} of ${plural(complete.length, "complete game")} checked in the last ${plural(state.settings.verify_days, "day")}.</p>
+        <button onClick=${() => attempt(() => api("verify-next", {}), (r) => `${plural(r.count, "game")} will be checked`)}>Check the next ${plural(state.settings.verify_games, "game")} now</button>` : html`<p>No complete games to check yet.</p>`}</div></section>
     <section><h2>Speed and space</h2><div><div class="fields"><${Field} name="threads" label="Files at the same time" type="number" min="1" max="16" />
       <${Field} name="limit_rate" label="Speed limit in KB/s" type="number" min="0" hint="0 means no limit" /><${Field} name="retries" label="Retries for a failed file" type="number" min="0" max="50" /><${Field} name="reserve_gb" label="Keep free, in GB" type="number" min="0" hint="Downloads stop before using this" /></div>
       ${flip("extras_checksums", "Make checksums for extras", "GOG has none, so this lets Verify find damaged soundtracks and manuals")}</div></section>

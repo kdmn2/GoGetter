@@ -1,5 +1,5 @@
 import { html, useEffect, useMemo, useRef, useState } from "../vendor/preact-htm.js";
-import { compile, platformsOf, prepare, run, selected, setValues, sorted, SORTS, STATUS, suggest, toggleValue } from "./search.js";
+import { compile, LINUX, platformsOf, prepare, run, selected, setValues, sorted, SORTS, STATUS, suggest, toggleValue } from "./search.js";
 import { api, attempt, loadState, set, store, useStore } from "./store.js";
 import { bytes, confirmAction, Cover, Dialog, go, Icon, Menu, plural, Status } from "./ui.js";
 import { SignIn } from "./signin.js";
@@ -56,6 +56,7 @@ function SearchBox({ query, setQuery, games, problems }) {
 const FACETS = [
   ["status", "On your disk", (g) => [g.status], (v) => STATUS[v]],
   ["platform", "Platform", platformsOf, (v) => ({ windows: "Windows", mac: "Mac", linux: "Linux", "windows-only": "Windows only" })[v]],
+  ["linux", "Linux status", (g) => [g.linux || "untried"], (v) => LINUX[v]],
   ["tag", "Your tags", (g) => g.tags], ["genre", "Genre", (g) => g.genres], ["feature", "Feature", (g) => g.features],
   ["theme", "Theme", (g) => g.themes], ["dev", "Developer", (g) => g.developers], ["series", "Series", (g) => (g.series ? [g.series] : [])],
 ];
@@ -67,9 +68,10 @@ function Facet({ id, title, get, label = (v) => v, games, compiled, ctx, query, 
   let values = [...counts];
   if (id === "status") values = Object.keys(STATUS).filter((s) => counts.has(s)).map((s) => [s, counts.get(s)]);
   else if (id === "platform") values = ["windows", "windows-only", "linux", "mac"].filter((p) => counts.has(p)).map((p) => [p, counts.get(p)]);
+  else if (id === "linux") values = Object.keys(LINUX).filter((v) => counts.has(v)).map((v) => [v, counts.get(v)]);
   else values.sort((a, b) => on.includes(b[0].toLowerCase()) - on.includes(a[0].toLowerCase()) || b[1] - a[1]);
   if (!values.length) return null;
-  const open = ["status", "platform", "tag", "genre"].includes(id) || on.length > 0;
+  const open = ["status", "platform", "linux", "tag", "genre"].includes(id) || on.length > 0;
   return html`<details class="facet" open=${open}><summary>${title}</summary><ul>
     ${(all ? values : values.slice(0, 7)).map(([v, n]) => html`<li key=${v}><label class="check"><input type="checkbox" checked=${on.includes(v.toLowerCase())}
       onChange=${() => setQuery(toggleValue(query, id, v))} /><span>${id === "status" ? html`<${Status} value=${v} />` : label(v)}</span><em>${n}</em></label></li>`)}
@@ -118,11 +120,11 @@ function Table({ games, picks, onPick, query, setQuery, sort }) {
     const dir = on ? ((natural ? !sort.flip : sort.flip) ? "descending" : "ascending") : undefined;
     return html`<th class=${cls} aria-sort=${dir}><button class="link" onClick=${() => setQuery(setValues(query, "sort", [on && !sort.flip ? `-${key}` : key]))}>${label}${on && html`<${Icon} name=${dir === "ascending" ? "up" : "dn"} />`}</button></th>`;
   };
-  return html`<div class="table-wrap"><table class="games"><thead><tr><th><span class="sr">Select</span></th>${head("title", "Title")}<th>Status</th><th>Version</th><th>Platforms</th><th>Genre</th>
+  return html`<div class="table-wrap"><table class="games"><thead><tr><th><span class="sr">Select</span></th>${head("title", "Title")}<th>Status</th><th>Version</th><th>Platforms</th><th>Linux status</th><th>Genre</th>
     ${head("year", "Year", "num")}${head("rating", "Rating", "num")}${head("size", "Download", "num")}${head("disk", "On disk", "num")}</tr></thead>
     <tbody>${games.map((g) => html`<tr key=${g.slug} data-picked=${picks.has(g.slug)}><td><${Pick} game=${g} picked=${picks.has(g.slug)} onPick=${onPick} /></td>
       <td class="title"><a href=${`#/game/${g.slug}`}>${g.title}</a><${StoreLink} game=${g} />${g.tags.map((t) => html`<span class="tag">${t}</span>`)}</td>
-      <td><${Status} value=${g.status} /></td><td>${g.version}</td><td>${(g.platforms || []).map((p) => ({ windows: "Win", mac: "Mac", linux: "Linux" })[p]).join(", ")}</td>
+      <td><${Status} value=${g.status} /></td><td>${g.version}</td><td>${(g.platforms || []).map((p) => ({ windows: "Win", mac: "Mac", linux: "Linux" })[p]).join(", ")}</td><td>${LINUX[g.linux] || ""}</td>
       <td>${g.genres[0] || ""}</td><td class="num">${g.year || ""}</td><td class="num">${g.rating ? g.rating.toFixed(1) : ""}</td><td class="num">${bytes(g.size)}</td><td class="num">${g.local ? bytes(g.local) : ""}</td></tr>`)}</tbody></table></div>`;
 }
 
@@ -130,7 +132,7 @@ function SelectionBar({ picks, games, clear, tags }) {
   const slugs = [...picks];
   const chosen = games.filter((g) => picks.has(g.slug));
   const act = async (action, value, done) => { if (await bulk(slugs, action, value, done)) clear(); };
-  const [tagging, setTagging] = useState(false);
+  const [tagging, setTagging] = useState(false), [judging, setJudging] = useState(false);
   const missing = chosen.reduce((n, g) => n + (g.missing || 0), 0), local = chosen.reduce((n, g) => n + (g.local || 0), 0);
   const n = plural(slugs.length, "game");
   const remove = async () => {
@@ -143,12 +145,14 @@ function SelectionBar({ picks, games, clear, tags }) {
     <button onClick=${() => act("watched", true, `Watching ${n}`)}>Watch</button>
     <button onClick=${() => setTagging(true)}>Tag</button>
     <${Menu} label="More actions for the selection">
+      <button onClick=${() => setJudging(true)}>Set Linux status</button>
       <button onClick=${() => act("watched", false, `Stopped watching ${n}`)}>Stop watching</button>
       <button onClick=${() => act("favorite", true, "Added to favorites")}>Add to favorites</button><button onClick=${() => act("favorite", false, "Removed from favorites")}>Remove from favorites</button>
       <button onClick=${() => act("auto_update", true, "Updates will download by themselves")}>Always download updates</button><button onClick=${() => act("auto_update", false, "Updates will wait for you")}>Never download updates by themselves</button><button onClick=${() => act("auto_update", null, "Following the general setting")}>Follow the general update setting</button>
       <button onClick=${() => act("hidden", true, "Hidden. Find them with is:hidden")}>Hide</button><button onClick=${() => act("hidden", false, "Shown again")}>Show again</button>
       ${local > 0 && html`<button class="danger" onClick=${remove}>Delete from disk</button>`}</${Menu}>
     <button class="quiet" onClick=${clear}>Cancel</button>
+    ${judging && html`<${Dialog} title=${`Linux status of ${n}`} onClose=${() => setJudging(false)}><div class="choices">${Object.entries(LINUX).map(([k, l]) => html`<button onClick=${() => { setJudging(false); act("linux", k === "untried" ? null : k, `${n} set to “${l}”`); }}>${l}</button>`)}</div></${Dialog}>`}
     ${tagging && html`<${TagDialog} count=${n} tags=${tags} onClose=${() => setTagging(false)} onTag=${(t) => act("tag", t, `Tagged “${t}”`)} onUntag=${(t) => act("untag", t, `“${t}” removed`)} />`}
   </div>`;
 }

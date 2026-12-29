@@ -58,6 +58,9 @@ def run():
     for i in (3, 9, 22):
         if i < len(slugs):
             db.run("UPDATE games SET favorite=1 WHERE slug=?", slugs[i])
+    for i, verdict in ((1, "works"), (5, "needs-work"), (8, "ported"), (12, "works"), (17, "broken")):
+        if i < len(slugs):
+            db.run("UPDATE games SET linux=? WHERE slug=?", verdict, slugs[i])
     for slug in ("stardew_valley", "hollow_knight", "beyond_good_and_evil"):
         db.run("UPDATE games SET watched=1 WHERE slug=?", slug)
     db.kv_set("last_check", now)

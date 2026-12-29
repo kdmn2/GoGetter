@@ -9,6 +9,8 @@ const list = (...values) => values.flat().filter(Boolean);
 export const STATUS = {
   update: "Update available", current: "Up to date", partial: "Incomplete", none: "Not downloaded", unavailable: "No matching files",
 };
+// Your own verdict on running a game under Linux; "untried" is a game without one.
+export const LINUX = { untried: "Not tried", works: "Works", "needs-work": "Needs work", ported: "Ported", broken: "Doesn't work" };
 const LANGUAGE_NAMES = {};
 export function setLanguages(options) { for (const o of options) LANGUAGE_NAMES[o.code] = o.name; }
 
@@ -23,6 +25,7 @@ export const platformsOf = (g) => [...(g.platforms || []), ...(windowsOnly(g) ? 
 export const FIELDS = {
   status: { kind: "exact", get: (g) => [g.status, g.local > 0 && "downloaded", g.damaged > 0 && "damaged"], values: () => [...Object.keys(STATUS), "downloaded", "damaged"], hint: "update, none, partial, downloaded" },
   platform: { kind: "exact", get: platformsOf, values: () => ["windows", "mac", "linux", "windows-only"], hint: "windows, mac, linux or windows-only" },
+  linux: { kind: "exact", get: (g) => [g.linux || "untried"], values: () => Object.keys(LINUX), hint: "your verdict: untried, works, needs-work" },
   lang: { kind: "exact", get: (g) => (g.languages || []).flatMap((c) => [c, LANGUAGE_NAMES[c]]), hint: "installer language, like pl" },
   genre: { ...text((g) => g.genres), hint: "like strategy" },
   theme: { ...text((g) => g.themes), hint: "like atmospheric" },
@@ -41,6 +44,7 @@ export const FIELDS = {
   dlc: { ...num((g) => g.dlc), hint: "number of DLCs, like >0" },
   added: { ...date((g) => g.first_seen), hint: "like <30d or >2024-01-01" },
   updated: { ...date((g) => g.changed_at), hint: "changed on GOG, like <7d" },
+  verified: { ...date((g) => g.checked_at), hint: "files compared with GOG, like >90d" },
   is: { kind: "flag", values: () => ["watched", "favorite", "hidden", "new", "customized", "auto-updating", "flagged"], hint: "watched, favorite, hidden, new" },
   has: { kind: "flag", values: () => ["dlc", "tag", "note", "old", "extras"], hint: "dlc, tag, note, old" },
 };
@@ -204,7 +208,7 @@ export function suggest(query, caret, games) {
   const head = tok.raw.includes(",") ? tok.raw.slice(0, tok.raw.lastIndexOf(",") + 1) : "";
   let values;
   if (tok.key === "sort") values = Object.keys(SORTS).map((v) => [v, SORTS[v].label]);
-  else if (f?.values) values = f.values().map((v) => [v, STATUS[v] || ""]);
+  else if (f?.values) values = f.values().map((v) => [v, STATUS[v] || LINUX[v] || ""]);
   else if (f?.kind === "text" && !["title", "file", "note"].includes(tok.key)) {
     const counts = new Map();
     for (const g of games) for (const v of list(f.get(g) || [])) counts.set(v, (counts.get(v) || 0) + 1);

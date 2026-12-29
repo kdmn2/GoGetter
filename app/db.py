@@ -41,8 +41,16 @@ def init():
     _conn.execute("PRAGMA journal_mode=WAL")
     _conn.execute("PRAGMA synchronous=NORMAL")
     _conn.executescript(SCHEMA)
-    if "watched" not in {r["name"] for r in rows("PRAGMA table_info(games)")}:
+    columns = {r["name"] for r in rows("PRAGMA table_info(games)")}
+    if "watched" not in columns:
         run("ALTER TABLE games ADD COLUMN watched INTEGER DEFAULT 0")
+    if "checked_at" not in columns:  # files compared with GOG's checksums, and when that was last attempted
+        run("ALTER TABLE games ADD COLUMN check_tried_at REAL")
+        run("ALTER TABLE games ADD COLUMN checked_at REAL")
+        run("UPDATE games SET checked_at=(SELECT MAX(verified_at) FROM records r WHERE r.slug=games.slug)")
+    first_linux = "linux" not in columns
+    if first_linux:
+        run("ALTER TABLE games ADD COLUMN linux TEXT")
     if not one("SELECT 1 FROM views"):
         for name, q in (
             ("Updates to fetch", "status:update"),
@@ -51,6 +59,8 @@ def init():
             ("Bigger than 10 GB", "size:>10gb sort:size"),
         ):
             run("INSERT INTO views(name, query) VALUES(?,?)", name, q)
+    if first_linux:
+        run("INSERT INTO views(name, query) VALUES(?,?)", "To try on Linux", "platform:windows-only status:downloaded linux:untried")
 
 
 def run(sql, *args):

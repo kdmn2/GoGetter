@@ -291,6 +291,7 @@ tr[data-picked=true] td { background: var(--sheet); }
 .hero h1 { font-size: 1.875rem; }
 .game-actions { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); }
 .line { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+.choices { display: grid; gap: var(--s2); }
 .job-line { display: grid; gap: var(--s1); }
 .tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--s4); padding: 0 var(--s5); background: var(--sheet); border-bottom: 1px solid var(--line); }
 .tabs button { min-height: 44px; padding: 0; border: 0; border-radius: 0; color: var(--dim); }

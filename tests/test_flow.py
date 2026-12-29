@@ -233,3 +233,56 @@ def test_store_links_only_lead_to_gog(app):
 def test_requests_from_other_sites_are_refused(app):
     r = app.post("/api/refresh", json={}, headers={"origin": "https://evil.example"})
     assert r.status_code == 403
+
+
+def test_linux_status_is_kept_and_checked(app, finish):
+    act(app, "linux", "needs-work", [SLUG, "nox"])
+    assert row(app)["linux"] == row(app, "nox")["linux"] == "needs-work"
+    app.post("/api/refresh", json={})
+    finish()
+    assert row(app)["linux"] == "needs-work"
+    act(app, "linux", None)
+    assert row(app)["linux"] is None
+    r = app.post("/api/games/action", json={"slugs": [SLUG], "action": "linux", "value": "maybe"})
+    assert r.status_code == 400
+
+
+def test_nightly_file_check_takes_the_oldest_first(app, finish):
+    from app import config, db, jobs, settings
+    first, second = SLUG, "stronghold"
+    act(app, "download", slugs=[first, second])
+    finish()
+    db.run("UPDATE games SET checked_at=?, check_tried_at=NULL", time.time())
+    db.run("UPDATE games SET checked_at=? WHERE slug=?", time.time() - 300 * 86400, second)
+    db.run("UPDATE games SET checked_at=? WHERE slug=?", time.time() - 200 * 86400, first)
+    db.run("UPDATE games SET checked_at=NULL WHERE slug='nox'")  # incomplete, so never picked
+    assert row(app, "nox")["status"] == "partial"
+    verified = lambda: [j["slug"] for j in finish() if j["type"] == "verify" and j["trigger"] == "auto"]
+    settings.update({"check_enabled": False, "watch_enabled": False, "verify_games": 1, "verify_at": time.strftime("%H:%M")})
+    db.kv_set("last_verify_round", 0)
+    jobs.schedule_once()
+    assert verified() == []  # off until it's turned on
+
+    settings.update({"verify_enabled": True})
+    jobs.schedule_once()
+    assert verified() == [second] and row(app, second)["checked_at"] > time.time() - 60
+    jobs.schedule_once()
+    assert verified() == [second]  # one round a night
+
+    bad = next(f["name_on_disk"] for f in app.get(f"/api/games/{first}").json()["files"] if f["state"] == "ok")
+    set_release(json.loads((config.LGOG_CONF / "demo-state.json").read_text())["release"], damaged=[bad])
+    db.kv_set("last_verify_round", time.time() - 86400)
+    jobs.schedule_once()
+    assert verified() == [first, second] and row(app, first)["damaged"] == 1
+    r = app.post("/api/verify-next", json={})
+    assert r.status_code == 409 and "due" in r.json()["detail"]
+
+
+def test_nightly_check_only_starts_near_its_hour(app):
+    from app import jobs
+    at = lambda day, h, m=0: time.mktime((2026, 3, day, h, m, 0, 0, 0, -1))
+    late = {"verify_at": "23:00"}
+    assert jobs.verify_round(late, at(10, 23, 5)) == at(10, 23)
+    assert jobs.verify_round(late, at(11, 1)) == at(10, 23)
+    assert jobs.verify_round(late, at(11, 12)) is None
+    assert jobs.verify_round(late, at(10, 22, 59)) is None

@@ -33,10 +33,12 @@ DEFAULTS = {
     "save_serials": True, "save_changelogs": True, "extras_checksums": True, "include_hidden": False,
     "check_enabled": True, "check_hours": 24, "watch_enabled": True, "watch_hours": 6, "auto_update": False, "auto_new": False,
     "window_enabled": False, "window_start": "01:00", "window_end": "07:00",
+    "verify_enabled": False, "verify_at": "03:00", "verify_games": 5, "verify_days": 90,
     "delete_old": False, "reserve_gb": 2, "webhook_url": "",
 }
 NUMBER_NAMES = {"threads": "Files at the same time", "limit_rate": "Speed limit", "retries": "Retries for a failed file",
-                "check_hours": "How often", "watch_hours": "Hours between checks", "reserve_gb": "Keep free"}
+                "check_hours": "How often", "watch_hours": "Hours between checks", "reserve_gb": "Keep free",
+                "verify_games": "Games each night", "verify_days": "Days before checking a game again"}
 TEMPLATE_VARS = {"platform", "gamename", "gamename_firstletter", "title", "title_stripped",
                  "dlcname", "dlc_title", "dlc_title_stripped", "version"}
 
@@ -95,7 +97,7 @@ def update(data):
             value = _template(value, label, need)
             if key == "subdir_game" and ("%version%" in value or "%dlc" in value):
                 raise ValueError("Game folder: %version% and DLC placeholders can't be used here.")
-        elif key in ("window_start", "window_end"):
+        elif key in ("window_start", "window_end", "verify_at"):
             if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value)):
                 raise ValueError("Use 24-hour times like 01:30.")
         elif key == "webhook_url":
@@ -107,7 +109,8 @@ def update(data):
                 raise ValueError(f"{key} must be on or off.")
         else:
             lo, hi = {"threads": (1, 16), "limit_rate": (0, 10_000_000), "retries": (0, 50),
-                      "check_hours": (1, 720), "watch_hours": (1, 720), "reserve_gb": (0, 10_000)}[key]
+                      "check_hours": (1, 720), "watch_hours": (1, 720), "reserve_gb": (0, 10_000),
+                      "verify_games": (1, 500), "verify_days": (1, 3650)}[key]
             try:
                 value = int(value)
             except (TypeError, ValueError):

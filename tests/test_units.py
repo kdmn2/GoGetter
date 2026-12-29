@@ -130,3 +130,32 @@ def test_every_theme_and_icon_on_offer_exists():
     assert set(filter(None, offered[0])) == set(_themes()) - {"auto-light"}
     assert set(offered[1]) == {p.stem for p in (static / "icons").glob("*.svg")}
     assert f'href="icons/{offered[1][0]}.svg"' in (static / "index.html").read_text()
+
+
+def test_an_existing_database_gains_the_new_columns(tmp_path, monkeypatch):
+    import sqlite3
+    from app import config, db
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.executescript(db.SCHEMA + """
+        INSERT INTO games(slug,title,favorite) VALUES('nox','Nox',1);
+        INSERT INTO records(slug,key,verified_at) VALUES('nox','a',5);
+        INSERT INTO views(name,query) VALUES('Mine','nox');""")
+    old.close()
+    monkeypatch.setattr(config, "DB_PATH", path)
+    monkeypatch.setattr(db, "_conn", None)
+    db.init()
+    g = db.one("SELECT * FROM games")
+    assert (g["favorite"], g["linux"], g["checked_at"], g["watched"]) == (1, None, 5, 0)
+    assert [v["name"] for v in db.rows("SELECT name FROM views")] == ["Mine", "To try on Linux"]
+    db.run("DELETE FROM views WHERE name='To try on Linux'")
+    db.init()
+    assert len(db.rows("SELECT * FROM views")) == 1  # deleted means deleted
+
+
+def test_linux_statuses_have_labels(app):
+    import re
+    from pathlib import Path
+    from app import main
+    line = re.search(r"export const LINUX = \{(.*?)\};", (Path(main.__file__).parent / "static/js/search.js").read_text()).group(1)
+    assert set(re.findall(r'([\w-]+)"?: "', line)) == {"untried", *main.LINUX}

@@ -166,7 +166,8 @@ def gog_sign_out():
 
 # ---------------------------------------------------------------- library
 
-LIST_SQL = ("SELECT g.slug,g.product_id,g.title,g.is_new,g.gog_flag,g.watched,g.first_seen,g.favorite,g.hidden,g.note,g.auto_update,"
+LINUX = ("works", "needs-work", "ported", "broken")  # NULL is "not tried"; labels are in search.js
+LIST_SQL = ("SELECT g.slug,g.product_id,g.title,g.is_new,g.gog_flag,g.watched,g.first_seen,g.favorite,g.hidden,g.note,g.auto_update,g.linux,g.checked_at,"
             "g.overrides IS NOT NULL custom,g.changed_at,g.complete_at,g.summary,m.json meta,m.color,"
             "(SELECT group_concat(tag, char(31)) FROM game_tags t WHERE t.slug=g.slug) tags "
             "FROM games g LEFT JOIN meta m ON m.product_id=g.product_id WHERE g.owned=1")
@@ -247,6 +248,10 @@ def games_action(slugs: list[str] = Body(), action: str = Body(), value=Body(Non
     elif action == "auto_update":
         db.many("UPDATE games SET auto_update=? WHERE slug=?",
                 [(None if value is None else int(bool(value)), g["slug"]) for g in games])
+    elif action == "linux":
+        if value is not None and value not in LINUX:
+            raise ValueError("Unknown Linux status.")
+        db.many("UPDATE games SET linux=? WHERE slug=?", [(value, g["slug"]) for g in games])
     elif action in ("tag", "untag"):
         tag = " ".join(str(value or "").replace("\x1f", " ").split())[:40]
         if not tag:
@@ -355,6 +360,16 @@ def refresh_watched():
     if not db.one("SELECT 1 FROM games WHERE watched=1 AND owned=1"):
         raise HTTPException(409, "You aren't watching any games yet.")
     return {"id": jobs.enqueue("watch", title="Check watched games", front=True)}
+
+
+@app.post("/api/verify-next")
+def verify_next():
+    if not lgog.known_login():
+        raise HTTPException(409, "Sign in to GOG first.")
+    count = jobs.queue_verification("manual")
+    if not count:
+        raise HTTPException(409, "No game is due for a check. Only complete, up-to-date games are checked.")
+    return {"count": count}
 
 
 @app.post("/api/rescan")
