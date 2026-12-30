@@ -252,7 +252,8 @@ h3 { margin: 0; font-size: var(--body); font-weight: 650; }
 .spine-title { writing-mode: vertical-rl; flex: 1; min-height: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-stretch: 72%; font-size: 1rem; line-height: 1.2; }
 .spine-size { font-size: .6875rem; font-stretch: 75%; font-weight: 600; white-space: nowrap; }
 
-.table-wrap { overflow-x: auto; }
+.table-wrap { position: relative; overflow-x: auto; }
+.row input[type=search] { flex: 1; width: auto; min-width: 240px; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-weight: 600; white-space: nowrap; color: var(--dim); }
 th .link { color: inherit; font-weight: 600; text-decoration: none; gap: 2px; }

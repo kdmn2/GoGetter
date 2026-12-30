@@ -101,7 +101,7 @@ def _for_sale(appids, country):
                  "data_request": {"include_basic_info": False}}
         got = _json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + urllib.parse.quote(json.dumps(query)))
         for item in got["response"].get("store_items") or []:
-            if item.get("visible") and not item.get("unlisted") and (item.get("best_purchase_option") or item.get("is_free")):
+            if item.get("visible") and not item.get("unlisted") and ("best_purchase_option" in item or item.get("is_free")):
                 out.add(item["id"])
     return out
 
