@@ -74,6 +74,7 @@ The code is shaped by these. Check them before simplifying anything.
   current files only, so an outdated game would look damaged.
 - Steam comparison: GOG's gamesdb has no Steam number for about 11% of games that mostly are on Steam, so never treat a
   missing match as "not on Steam" before the title search. A match may be withdrawn; Steam's GetItems decides that.
+  Old games sold only inside a collection have item type 4 and no purchase option. Raise `MATCHING` when matching changes.
   It's opt-in because titles are sent to Steam. A user's correction (`steam.manual`) always wins.
 - "No matching files" (`unavailable`) means the platform, language or content settings exclude every file. It
   isn't an error.

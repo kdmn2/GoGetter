@@ -21,6 +21,11 @@ MAX_AGE = 30 * 86400
 CATALOGUE_AGE = 7 * 86400
 SEARCH_PAUSE = 1.5  # Steam's store search refuses clients that hurry
 BATCH = 80
+MATCHING = 2  # raise when matching improves: everything not found on sale is then compared again
+PART_OF_COLLECTION = 4  # Steam's item type for DLC, also used for old games sold only inside a collection
+EDITION = re.compile(
+    r"[\s:(\u2013-]+(the\s+)?((enhanced|definitive|complete|gold|diamond|platinum|goty|game of the year|deluxe|special|classic|"
+    r"original|\d{4}(?=\s+edition))\s*)+(edition|pack|collection|version)?\)?\s*$", re.I)
 DEMO_TITLE = re.compile(r"\b(demo|prologue|playtest)\s*$", re.I)
 wake = threading.Event()
 _live = {"progress": None, "error": None}
@@ -33,6 +38,12 @@ class Stopped(Exception):
 def norm(title):
     text = unicodedata.normalize("NFKD", re.sub(r"[™®©]", "", title or "").lower())
     return "".join(c for c in text if c.isalnum())
+
+
+def plain(title):
+    """The title without its edition, which stores name differently: Diamond here, Enhanced Edition there."""
+    title = re.sub(r"[™®©]", "", title or "")
+    return EDITION.sub("", title) or title
 
 
 def _json(url):
@@ -101,15 +112,31 @@ def _for_sale(appids, country):
                  "data_request": {"include_basic_info": False}}
         got = _json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?input_json=" + urllib.parse.quote(json.dumps(query)))
         for item in got["response"].get("store_items") or []:
-            if item.get("visible") and not item.get("unlisted") and ("best_purchase_option" in item or item.get("is_free")):
+            if item.get("visible") and not item.get("unlisted") and (
+                    "best_purchase_option" in item or item.get("is_free") or item.get("type") == PART_OF_COLLECTION):
                 out.add(item["id"])
     return out
 
 
 def _search(title, country):
-    query = urllib.parse.urlencode({"term": re.sub(r"[™®©]", "", title), "l": "english", "cc": country})
-    found = _json(f"https://store.steampowered.com/api/storesearch/?{query}").get("items") or []
-    return [int(i["id"]) for i in found if i.get("type", "app") == "app" and norm(i.get("name")) == norm(title)]
+    """Steam numbers with this exact title, or failing that, the same title in another edition."""
+    def ask(term):
+        # Steam finds nothing when the punctuation differs from its own, so leave it out.
+        term = " ".join(re.sub(r"[^\w'’&.]+", " ", re.sub(r"[™®©]", "", term)).split())
+        query = urllib.parse.urlencode({"term": term, "l": "english", "cc": country})
+        found = _json(f"https://store.steampowered.com/api/storesearch/?{query}").get("items") or []
+        return [i for i in found if i.get("type", "app") == "app"]
+
+    def same(items, by):
+        return [int(i["id"]) for i in items if norm(by(i.get("name"))) == norm(by(title))]
+    items = ask(title)
+    exact = same(items, str)
+    if exact:
+        return exact
+    if norm(plain(title)) != norm(title):
+        time.sleep(SEARCH_PAUSE)
+        items += ask(plain(title))
+    return list(dict.fromkeys(same(items, plain)))
 
 
 def _save(pid, state, appid):
@@ -141,6 +168,9 @@ def run():
         db.run("UPDATE steam SET checked_at=0")
         db.kv_set("catalogue_at", 0)
         db.kv_set("steam_country", country)
+    if db.kv_get("steam_matching") != MATCHING:
+        db.run("UPDATE steam SET checked_at=0 WHERE state<>'yes'")
+        db.kv_set("steam_matching", MATCHING)
     if time.time() - db.kv_get("catalogue_at", 0) > CATALOGUE_AGE:
         _step("Reading GOG's catalogue", 0, 0, country)
         rows = fetch_catalogue(country)

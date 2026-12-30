@@ -95,6 +95,43 @@ def test_another_country_compares_again_and_turning_off_stops(app, world):
         steam.run()
 
 
+def test_collections_and_other_editions_count_as_sold(app, world, monkeypatch):
+    from app import db, steam
+    get = steam._get
+
+    def answers(url, limit=0):
+        if "GetItems" in url:
+            items = json.loads(get(url))["response"]["store_items"]
+            return json.dumps({"response": {"store_items": [
+                {**i, "type": 4 if i["id"] == 20 else 0, "unlisted": i["id"] == 21} for i in items]}}).encode()
+        if "storesearch" in url:
+            return json.dumps({"items": [{"type": "app", "id": 40, "name": "Only Here: Enhanced Edition"}]}).encode()
+        return get(url)
+    monkeypatch.setattr(steam, "_get", answers)
+    db.run("INSERT INTO steam(product_id,state,checked_at) VALUES('o2','unavailable',9e9)")  # from the older matching
+    db.kv_set("steam_matching", 1)
+    db.kv_set("steam_country", "PL")
+    db.run("UPDATE games SET title='Only Here Diamond' WHERE slug='steam_o4'")
+    steam.run()
+    assert [app.get(f"/api/library/steam_{s}").json()["steam"] for s in ("o2", "o3", "o4")] == ["yes", "no", "yes"]
+
+
+@pytest.mark.parametrize("title,same", [
+    ("Neverwinter Nights Diamond", "Neverwinter Nights: Enhanced Edition"), ("XCOM: Enemy Unknown Complete Pack", "XCOM: Enemy Unknown"),
+    ("Sid Meier's Civilization IV\u00ae: The Complete Edition", "Sid Meier's Civilization\u00ae IV"), ("Quake II (Original)", "Quake II"),
+    ("Raptor 2010 Edition", "Raptor - 2015 Edition")])
+def test_editions_of_one_game(title, same):
+    from app.steam import norm, plain
+    assert norm(plain(title)) == norm(plain(same))
+
+
+def test_different_games_stay_different():
+    from app.steam import norm, plain
+    for a, b in (("Moto Racer 2", "Moto Racer"), ("Prey (2006)", "Prey"), ("GEX", "GEX Trilogy"), ("Gold", "Complete"),
+                 ("Jazz Jackrabbit Collection", "Jazz Jackrabbit"), ("Quake II RTX", "Quake II")):
+        assert norm(plain(a)) != norm(plain(b))
+
+
 def test_titles_must_match_exactly():
     from app.steam import DEMO_TITLE, norm
     assert norm("Pok\u00fas\u2122: The Game") == norm("POKUS - the game") and norm("Prey (2006)") != norm("Prey")

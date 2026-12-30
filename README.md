@@ -93,8 +93,9 @@ Open **Steam**, set your country and choose **Start comparing**. No Steam accoun
   country), and not found. Each group opens in the library, where `steam:` filters combine with the others.
 - **On GOG, not on Steam, and not in your library**: games Steam doesn't sell that you may want to buy on GOG.
 
-Games are matched through GOG's own cross-store database, then by exact title on Steam. A game Steam sells under
-another name can be listed as not found; correct it with one click. The first comparison covers about 6,000 games and
+Games are matched through GOG's own cross-store database, then by exact title on Steam. Games Steam sells
+only inside a collection, or in another edition, count as sold. One sold under a different name can still be listed as
+not found; correct it with one click. The first comparison covers about 6,000 games and
 can take half an hour. After that, new games are added weekly and results are refreshed monthly.
 
 ## Search
