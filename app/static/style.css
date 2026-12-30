@@ -370,6 +370,7 @@ legend { padding: 0 0 var(--s1); font-weight: 600; }
 .settings .filters-editor, .settings .activity, .settings > section > div > .field { width: 100%; }
 .settings .switch { padding: var(--s1) 0; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s4); width: 100%; }
+.activity li > span { min-width: 0; overflow-wrap: anywhere; }
 .activity li { display: flex; justify-content: space-between; gap: var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); }
 .activity li:first-child { border: 0; }
 .activity time { color: var(--dim); white-space: nowrap; }

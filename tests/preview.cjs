@@ -98,14 +98,18 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     await q.goto(base); await q.waitForSelector(".covers img"); await q.waitForTimeout(2500); await shot(q, `library-${t}`);
     await q.goto(`${base}/#/storage`); await q.waitForSelector(".disk"); await q.waitForTimeout(300); await shot(q, `storage-${t}`);
   }));
+  const fits = async (q, name) => {
+    const wide = await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? "" : [...document.querySelectorAll("main *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(".table-wrap")).slice(0, 4).map((e) => `${e.tagName}.${e.className}: ${e.textContent.slice(0, 80)}`).join(" | ") || "something outside main");
+    expect(!wide, `phone ${name} page scrolls sideways: ${wide}`);
+  };
   const n = await open({ width: 390, height: 844 });
   await n.goto(base); await n.waitForSelector(".card-links"); await n.locator(".covers li").nth(3).scrollIntoViewIfNeeded(); await n.waitForTimeout(800); await shot(n, "mobile-library");
   const w = await open({ width: 390, height: 844 });
   await w.goto(`${base}/#/steam`); await w.waitForSelector(".table-wrap"); await shot(w, "mobile-steam");
-  expect(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone Steam page scrolls sideways");
+  await fits(w, "Steam");
   const m = await open({ width: 390, height: 844 });
   await m.goto(`${base}/#/settings`); await m.waitForSelector(".save-bar"); await m.locator(".looks").first().scrollIntoViewIfNeeded(); await shot(m, "mobile-appearance");
-  expect(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone page scrolls sideways");
+  await fits(m, "settings");
   await b.close();
   if (problems.length) { console.log("PROBLEMS\n" + problems.join("\n")); process.exit(1); }
 })().catch((e) => { console.log(e); process.exit(1); });
