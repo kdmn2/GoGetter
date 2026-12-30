@@ -79,6 +79,22 @@ def test_verify_finds_damage_and_repair_fixes_it(app, finish):
     assert row(app)["damaged"] == 0
 
 
+def test_a_finished_job_already_shows_in_the_library(app, finish, monkeypatch):
+    from app import config, library
+    real = library.rescan
+    monkeypatch.setattr(library, "rescan", lambda *a, **kw: (time.sleep(0.4), real(*a, **kw))[1])
+    bad = next(f["name_on_disk"] for f in app.get(f"/api/games/{SLUG}").json()["files"] if f["state"] == "ok")
+    release = json.loads((config.LGOG_CONF / "demo-state.json").read_text())["release"]
+    set_release(release, damaged=[bad])
+    act(app, "verify")
+    finish()
+    assert row(app)["damaged"] == 1
+    set_release(release)
+    act(app, "verify")
+    finish()
+    assert row(app)["damaged"] == 0
+
+
 def test_skipped_file_is_not_downloaded(app, finish):
     slug = "stronghold"
     files = app.get(f"/api/games/{slug}").json()["files"]

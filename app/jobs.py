@@ -199,15 +199,18 @@ def _execute(job):
         ctx.close()
         with _guard:
             _live.update(job=None, progress=None)
+    if job["slug"]:  # before the job counts as finished, so nobody sees it done with the old status
+        try:
+            library.rescan(job["slug"])
+        except Exception:  # noqa: BLE001 - the job still has to end
+            traceback.print_exc()
+        bus.publish("game", slug=job["slug"])
     if state == "queued":
         db.run("UPDATE jobs SET state='queued', position=(SELECT COALESCE(MIN(position),0)-1 FROM jobs WHERE state='queued') "
                "WHERE id=?", jid)
     else:
         db.run("UPDATE jobs SET state=?, message=?, bytes=?, finished=? WHERE id=?",
                state, message, ctx.fetched, time.time(), jid)
-    if job["slug"]:
-        library.rescan(job["slug"])
-        bus.publish("game", slug=job["slug"])
     if state == "failed":
         db.event("problem", f"{job['title'] or 'Library check'}: {message}", job["slug"])
         notify(f"{job['title'] or 'Library check'} failed: {message}")
