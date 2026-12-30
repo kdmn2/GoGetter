@@ -39,6 +39,7 @@ personal paths and email addresses out of code, docs and commits.
 | `app/library.py` | What GOG offers versus what is on disk: paths, selection, status, deletion |
 | `app/settings.py` | Defaults and validation; writes lgogdownloader's `config.cfg` and `blacklist.txt` |
 | `app/metadata.py` | Artwork, genres and ratings from GOG's public API |
+| `app/steam.py` | Compares GOG's catalogue and the library with Steam (own thread, no lgogdownloader) |
 | `app/db.py`, `bus.py`, `auth.py`, `config.py` | SQLite, live updates (SSE), password, paths and environment |
 | `app/static/` | UI: Preact + htm as plain ES modules, no build step; `js/search.js` is the query language |
 | `demo/` | Simulated lgogdownloader and sample catalogue, for demo mode **and** the tests |
@@ -71,6 +72,9 @@ The code is shaped by these. Check them before simplifying anything.
 - Deletion only accepts files that `library.inspect()` attributes to that game, inside `/downloads`.
 - Nightly file checks are off by default (they wake the disks) and take only `current` games: GOG has checksums for
   current files only, so an outdated game would look damaged.
+- Steam comparison: GOG's gamesdb has no Steam number for about 11% of games that mostly are on Steam, so never treat a
+  missing match as "not on Steam" before the title search. A match may be withdrawn; Steam's GetItems decides that.
+  It's opt-in because titles are sent to Steam. A user's correction (`steam.manual`) always wins.
 - "No matching files" (`unavailable`) means the platform, language or content settings exclude every file. It
   isn't an error.
 - `config.ensure_dirs()` renames `keepsake.db`, from the app's first name, to `gogetter.db`. Keep it.

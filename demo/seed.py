@@ -3,7 +3,7 @@ import json
 import os
 import time
 
-from app import config, db, lgog, library
+from app import config, db, lgog, library, settings
 
 from . import fake_lgogdownloader as fake
 
@@ -61,6 +61,19 @@ def run():
     for i, verdict in ((1, "works"), (5, "needs-work"), (8, "ported"), (12, "works"), (17, "broken")):
         if i < len(slugs):
             db.run("UPDATE games SET linux=? WHERE slug=?", verdict, slugs[i])
+    for r in db.rows("SELECT slug, product_id FROM games"):
+        n = fake.digest(r["slug"]) % 10
+        db.run("INSERT INTO steam VALUES(?,?,?,NULL,?)", r["product_id"], "yes" if n < 7 else "unavailable" if n == 7 else "no", 220 if n < 8 else None, now)
+    for i, (title, developer, year, genre, state) in enumerate((
+            ("Conqueror A.D. 1086", "Software Sorcery", 1995, "Strategy", "no"), ("Conquests of Camelot", "Sierra On-Line", 1990, "Adventure", "no"),
+            ("Dangerous Dave Pack", "Softdisk", 1990, "Action", "no"), ("Fallen Haven", "Micomeq", 1997, "Strategy", "no"),
+            ("Kane and Lynch: Dead Men", "IO Interactive", 2007, "Action", "unavailable"), ("King of the Monsters", "SNK", 1991, "Action", "no"),
+            ("The Super Spy", "SNK", 1990, "Action", "no"), ("Quake 4", "Raven Software", 2005, "Action", "yes"))):
+        db.run("INSERT INTO catalogue VALUES(?,?,?,?,?,?,?,?,?)", f"99{i}", title, "https://www.gog.com/en/games", developer, year,
+               json.dumps([genre]), json.dumps(["windows"] + ["linux"] * (i % 3 == 0)), 3.5 + i / 10, 20 * i)
+        db.run("INSERT INTO steam VALUES(?,?,?,NULL,?)", f"99{i}", state, 8080 if state != "no" else None, now)
+    settings.update({"steam_enabled": True, "store_country": "PL"})
+    db.kv_set("catalogue_at", now)
     for slug in ("stardew_valley", "hollow_knight", "beyond_good_and_evil"):
         db.run("UPDATE games SET watched=1 WHERE slug=?", slug)
     db.kv_set("last_check", now)

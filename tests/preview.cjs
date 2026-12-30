@@ -81,6 +81,16 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     await p.getByRole("button", { name: "Check the next 3 games now" }).click(); await p.getByText("3 games will be checked").waitFor();
   });
 
+  await step("steam comparison", async () => {
+    await p.goto(`${base}/#/steam`); await p.getByText("sold on Steam too").first().waitFor();
+    const d = await (await fetch(`${base}/api/steam`)).json(); expect(d.games.length === 7 && d.owned.yes > 0, "wrong lists");
+    await p.waitForTimeout(300); await shot(p, "steam"); await p.getByLabel("Search this list").fill("sierra"); await p.getByText("1 game", { exact: true }).waitFor(); await p.getByLabel("Search this list").fill("");
+    await p.getByRole("button", { name: "It's on Steam" }).first().click(); await p.getByText("6 games", { exact: true }).waitFor();
+    await p.getByText("1 game you marked").click(); await p.getByRole("button", { name: "Undo" }).click(); await p.getByText("7 games", { exact: true }).waitFor();
+    await p.getByRole("link", { name: "Sold on Steam too" }).click(); await p.waitForFunction((n) => document.querySelector(".toolbar p")?.textContent.startsWith(`${n} of`), d.owned.yes); await shot(p, "steam-filter");
+    await p.locator(".card-links a").first().click(); await p.getByRole("link", { name: "Steam store page" }).waitFor(); await p.waitForTimeout(400); await shot(p, "steam-game");
+  });
+
   const looks = [["dark", "shelf"], ["light", "shelf"], ["amethyst", "dpad"], ["lilac", "letter"], ["galaxy", "planet"], ["oxblood", "fetch"], ["midnight", "shelf"]];
   await Promise.all(looks.map(async ([t, i]) => {
     const q = await open();
@@ -90,6 +100,9 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
   }));
   const n = await open({ width: 390, height: 844 });
   await n.goto(base); await n.waitForSelector(".card-links"); await n.locator(".covers li").nth(3).scrollIntoViewIfNeeded(); await n.waitForTimeout(800); await shot(n, "mobile-library");
+  const w = await open({ width: 390, height: 844 });
+  await w.goto(`${base}/#/steam`); await w.waitForSelector(".table-wrap"); await shot(w, "mobile-steam");
+  expect(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone Steam page scrolls sideways");
   const m = await open({ width: 390, height: 844 });
   await m.goto(`${base}/#/settings`); await m.waitForSelector(".save-bar"); await m.locator(".looks").first().scrollIntoViewIfNeeded(); await shot(m, "mobile-appearance");
   expect(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone page scrolls sideways");

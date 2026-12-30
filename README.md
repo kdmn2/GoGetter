@@ -8,6 +8,7 @@ A self-hosted web app that downloads your GOG games with
 - Download updates for one game or all of them, with a queue you can pause and reorder.
 - Choose from several color themes and icons.
 - Record how each game runs on Linux, and find the ones you haven't tried.
+- Compare with Steam: which of your games it sells too, and which GOG games you're missing that it doesn't sell.
 - Verify files against GOG's checksums, by hand or a few games every night, and repair or clean up old versions.
 
 GoGetter is not affiliated with GOG.
@@ -84,6 +85,18 @@ Each game can be marked as Works, Needs work, Ported or Doesn't work, on its own
 These are your own verdicts; a link searches ProtonDB for other people's. The saved search **To try on Linux** lists
 downloaded games that GOG offers only for Windows and that you haven't marked.
 
+## Comparing with Steam
+
+Open **Steam**, set your country and choose **Start comparing**. No Steam account is needed. You get:
+
+- **Your GOG games** split into sold on Steam too, listed but not for sale (withdrawn, unreleased, or not sold in your
+  country), and not found. Each group opens in the library, where `steam:` filters combine with the others.
+- **On GOG, not on Steam, and not in your library**: games Steam doesn't sell that you may want to buy on GOG.
+
+Games are matched through GOG's own cross-store database, then by exact title on Steam. A game Steam sells under
+another name can be listed as not found; correct it with one click. The first comparison covers about 6,700 games and
+can take half an hour. After that, new games are added weekly and results are refreshed monthly.
+
 ## Search
 
 Words match titles, studios, series and tags. Filters can be combined, negated with `-`, and given several
@@ -101,7 +114,7 @@ file:soundtrack
 
 `platform:windows-only` finds games GOG offers for neither Linux nor Mac, whatever your download settings are.
 
-Filters: `status platform linux lang genre theme feature tag dev pub series title file note size disk year rating dlc
+Filters: `status platform linux steam lang genre theme feature tag dev pub series title file note size disk year rating dlc
 added updated verified is has sort`. Press `/` to jump to the search box.
 
 ## Good to know
@@ -110,7 +123,8 @@ added updated verified is has sort`. Press `/` to jump to the search box.
   download run right after the current game.
 - Verify compares files with GOG's checksums. GOG has none for extras, so those are compared with a checksum
   made when they were downloaded.
-- Genres, artwork and ratings come from GOG's public catalogue; only product numbers are sent.
+- Genres, artwork and ratings come from GOG's public catalogue; only product numbers are sent. The Steam
+  comparison is off until you start it. It also sends Steam the titles GOG couldn't match, including yours.
 
 ## Development
 

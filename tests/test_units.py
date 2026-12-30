@@ -64,7 +64,7 @@ def test_descriptions_become_text():
     assert metadata.plain_text("<p>One<br>two</p><script>x()</script><ul><li>a &amp; b</li></ul>") == "One\ntwo\n\n• a & b"
 
 
-@pytest.mark.parametrize("bad", [{"subdir_game": "all"}, {"subdir_game": "../%gamename%"}, {"threads": 99}, {"platforms": []}, {"nope": 1}])
+@pytest.mark.parametrize("bad", [{"subdir_game": "all"}, {"subdir_game": "../%gamename%"}, {"threads": 99}, {"platforms": []}, {"nope": 1}, {"store_country": "Poland"}])
 def test_settings_are_validated(bad, app):
     with pytest.raises(ValueError):
         from app import settings as live

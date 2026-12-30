@@ -3,7 +3,7 @@ import { useEffect, useState } from "../vendor/preact-htm.js";
 import { keepLook, savedLook, showLook } from "./look.js";
 import { prepare, setLanguages } from "./search.js";
 
-export const store = { ready: false, locked: false, state: null, games: [], jobs: { active: [], recent: [] }, toasts: [], offline: false, tick: {}, draft: {} };
+export const store = { ready: false, locked: false, state: null, games: [], jobs: { active: [], recent: [] }, toasts: [], offline: false, steamTick: 0, tick: {}, draft: {} };
 const subs = new Set();
 let scheduled = false;
 export function set(patch) {
@@ -103,7 +103,7 @@ async function flushRows() {
     tick: { ...store.tick, ...Object.fromEntries(slugs.map((s) => [s, Date.now()])) } });
 }
 
-let source, jobsTimer, stateTimer;
+let source, jobsTimer, stateTimer, steamTimer;
 export function connect() {
   source?.close();
   let first = true;
@@ -130,6 +130,8 @@ export function connect() {
     } else if (m.kind === "library") {
       loadGames().catch(() => {});
       loadState().catch(() => {});
+    } else if (m.kind === "steam") {
+      steamTimer ||= setTimeout(() => { steamTimer = null; set({ steamTick: store.steamTick + 1 }); }, 3000);
     } else if (m.kind === "login") {
       set({ state: { ...store.state, login: { state: m.state, error: m.error, url: m.url }, signed_in: m.state === "done" || store.state.signed_in } });
     } else if (m.kind === "login_needed") {

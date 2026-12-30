@@ -290,8 +290,9 @@ def do_refresh(ctx):
     db.kv_set("last_check", time.time())
     db.kv_set("last_watch", time.time())  # a full check covers the watched games too
     queued = queue_automatic({slug for slug, _, what in changes if what == "new"})
-    from . import metadata
+    from . import metadata, steam
     metadata.wake.set()
+    steam.wake.set()
     bus.publish("library")
     _announce(changes, queued, "GOG library")
     waiting = sum(1 for r in db.rows("SELECT summary FROM games WHERE owned=1")

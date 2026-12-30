@@ -22,6 +22,11 @@ CREATE TABLE IF NOT EXISTS records(
   completed_at REAL, verified_at REAL, verify TEXT, PRIMARY KEY(slug, key));
 CREATE TABLE IF NOT EXISTS meta(
   product_id TEXT PRIMARY KEY, json TEXT, color TEXT, fetched_at REAL, error TEXT);
+CREATE TABLE IF NOT EXISTS steam(
+  product_id TEXT PRIMARY KEY, state TEXT, appid INTEGER, manual TEXT, checked_at REAL);
+CREATE TABLE IF NOT EXISTS catalogue(
+  product_id TEXT PRIMARY KEY, title TEXT, store TEXT, developer TEXT, year INTEGER, genres TEXT,
+  platforms TEXT, rating REAL, votes INTEGER);
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, slug TEXT, title TEXT, params TEXT,
   state TEXT, position REAL, trigger TEXT, message TEXT DEFAULT '', bytes INTEGER DEFAULT 0,

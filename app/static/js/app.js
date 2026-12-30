@@ -2,6 +2,7 @@ import { html, render, useEffect, useState } from "../vendor/preact-htm.js";
 import { Game } from "./game.js";
 import { Library } from "./library.js";
 import { Downloads, fraction, progressText, Settings, Storage } from "./pages.js";
+import { Steam } from "./steam.js";
 import { api, connect, loadGames, loadJobs, loadState, set, settingsNow, useStore } from "./store.js";
 import { bytes, ConfirmHost, go, Icon, plural } from "./ui.js";
 
@@ -46,7 +47,7 @@ function App() {
   const setQuery = (q) => { setQueryState(q); history.replaceState(null, "", q ? `#/library?q=${encodeURIComponent(q)}` : "#/"); setRoute(parse()); };
   const home = () => go(query ? `/library?q=${encodeURIComponent(query)}` : "/");
   const inLibrary = route.page === "library" || route.page === "game";
-  const title = { downloads: "Downloads", storage: "Storage", settings: "Settings" }[route.page];
+  const title = { downloads: "Downloads", storage: "Storage", steam: "Steam", settings: "Settings" }[route.page];
   useEffect(() => { document.title = title ? `${title} | GoGetter` : "GoGetter"; if (route.page !== "game") scrollTo(0, 0); }, [route.page]);
 
   if (s.locked) return html`<${Unlock} />`;
@@ -54,13 +55,13 @@ function App() {
   const tab = (page, label, n) => html`<a href=${`#/${page === "library" ? "" : page}`} aria-current=${(page === "library" ? inLibrary : route.page === page) ? "page" : undefined}
     onClick=${page === "library" ? (e) => { e.preventDefault(); home(); } : undefined}>${label}${n ? html`<em>${n}</em>` : null}</a>`;
   return html`<header class="top"><a class="brand" href="#/" onClick=${(e) => { e.preventDefault(); setQuery(""); go("/"); }}><img src=${`icons/${settingsNow().icon}.svg`} alt="" width="26" height="26" />GoGetter</a>
-      <nav aria-label="Main">${tab("library", "Library")}${tab("downloads", "Downloads", s.jobs.active.length)}${tab("storage", "Storage")}${tab("settings", "Settings")}</nav>
+      <nav aria-label="Main">${tab("library", "Library")}${tab("downloads", "Downloads", s.jobs.active.length)}${tab("storage", "Storage")}${tab("steam", "Steam")}${tab("settings", "Settings")}</nav>
       ${s.state.demo && html`<span class="demo" title="Sample library. Nothing is downloaded from GOG.">Demo data</span>`}</header>
     ${s.offline && html`<p class="notice banner" role="alert">Lost contact with GoGetter. Trying again…</p>`}
     ${!s.state.signed_in && s.games.length > 0 && route.page !== "settings" && html`<p class="notice banner">You're signed out of GOG, so updates can't be checked or downloaded. <a href="#/settings">Sign in</a></p>`}
     ${Object.keys(s.draft).length > 0 && route.page !== "settings" && html`<p class="notice banner">Some settings aren't saved yet. <a href="#/settings">Go back to them</a></p>`}
     ${inLibrary && html`<${Library} query=${query} setQuery=${setQuery} />`}
-    ${route.page === "downloads" && html`<${Downloads} />`}${route.page === "storage" && html`<${Storage} />`}${route.page === "settings" && html`<${Settings} />`}
+    ${route.page === "downloads" && html`<${Downloads} />`}${route.page === "storage" && html`<${Storage} />`}${route.page === "steam" && html`<${Steam} />`}${route.page === "settings" && html`<${Settings} />`}
     ${route.page === "game" && html`<${Game} slug=${route.slug} close=${home} search=${(q) => { setQueryState(q); go(`/library?q=${encodeURIComponent(q)}`); }} />`}
     <${Strip} /><${ConfirmHost} />
     <div class="toasts" role="status" aria-live="polite">${s.toasts.map((t) => html`<p key=${t.id} data-bad=${t.bad}>${t.text}</p>`)}</div>`;

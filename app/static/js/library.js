@@ -1,5 +1,5 @@
 import { html, useEffect, useMemo, useRef, useState } from "../vendor/preact-htm.js";
-import { compile, LINUX, platformsOf, prepare, run, selected, setValues, sorted, SORTS, STATUS, suggest, toggleValue } from "./search.js";
+import { compile, LINUX, platformsOf, prepare, run, selected, setValues, sorted, SORTS, STATUS, STEAM, suggest, toggleValue } from "./search.js";
 import { api, attempt, loadState, set, store, useStore } from "./store.js";
 import { bytes, confirmAction, Cover, Dialog, go, Icon, Menu, plural, Status } from "./ui.js";
 import { SignIn } from "./signin.js";
@@ -57,6 +57,7 @@ const FACETS = [
   ["status", "On your disk", (g) => [g.status], (v) => STATUS[v]],
   ["platform", "Platform", platformsOf, (v) => ({ windows: "Windows", mac: "Mac", linux: "Linux", "windows-only": "Windows only" })[v]],
   ["linux", "Linux status", (g) => [g.linux || "untried"], (v) => LINUX[v]],
+  ["steam", "Steam", (g) => (g.steam ? [g.steam] : []), (v) => STEAM[v]],
   ["tag", "Your tags", (g) => g.tags], ["genre", "Genre", (g) => g.genres], ["feature", "Feature", (g) => g.features],
   ["theme", "Theme", (g) => g.themes], ["dev", "Developer", (g) => g.developers], ["series", "Series", (g) => (g.series ? [g.series] : [])],
 ];
@@ -69,6 +70,7 @@ function Facet({ id, title, get, label = (v) => v, games, compiled, ctx, query, 
   if (id === "status") values = Object.keys(STATUS).filter((s) => counts.has(s)).map((s) => [s, counts.get(s)]);
   else if (id === "platform") values = ["windows", "windows-only", "linux", "mac"].filter((p) => counts.has(p)).map((p) => [p, counts.get(p)]);
   else if (id === "linux") values = Object.keys(LINUX).filter((v) => counts.has(v)).map((v) => [v, counts.get(v)]);
+  else if (id === "steam") values = Object.keys(STEAM).filter((v) => counts.has(v)).map((v) => [v, counts.get(v)]);
   else values.sort((a, b) => on.includes(b[0].toLowerCase()) - on.includes(a[0].toLowerCase()) || b[1] - a[1]);
   if (!values.length) return null;
   const open = ["status", "platform", "linux", "tag", "genre"].includes(id) || on.length > 0;

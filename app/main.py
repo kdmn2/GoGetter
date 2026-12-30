@@ -11,7 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, bus, config, db, jobs, lgog, library, metadata, settings
+from . import auth, bus, config, db, jobs, lgog, library, metadata, settings, steam
 from .login import login
 
 STATIC = Path(__file__).parent / "static"
@@ -31,6 +31,7 @@ async def lifespan(_app):
     jobs.start()
     jobs.start_scheduler()
     metadata.start()
+    steam.start()
     yield
 
 
@@ -167,10 +168,11 @@ def gog_sign_out():
 # ---------------------------------------------------------------- library
 
 LINUX = ("works", "needs-work", "ported", "broken")  # NULL is "not tried"; labels are in search.js
-LIST_SQL = ("SELECT g.slug,g.product_id,g.title,g.is_new,g.gog_flag,g.watched,g.first_seen,g.favorite,g.hidden,g.note,g.auto_update,g.linux,g.checked_at,"
+LIST_SQL = ("SELECT g.slug,g.product_id,g.title,g.is_new,g.gog_flag,g.watched,g.first_seen,g.favorite,g.hidden,g.note,g.auto_update,g.linux,g.checked_at,COALESCE(s.manual,s.state) steam,s.appid,"
             "g.overrides IS NOT NULL custom,g.changed_at,g.complete_at,g.summary,m.json meta,m.color,"
             "(SELECT group_concat(tag, char(31)) FROM game_tags t WHERE t.slug=g.slug) tags "
-            "FROM games g LEFT JOIN meta m ON m.product_id=g.product_id WHERE g.owned=1")
+            "FROM games g LEFT JOIN meta m ON m.product_id=g.product_id "
+            "LEFT JOIN steam s ON s.product_id=g.product_id WHERE g.owned=1")
 
 
 def _row(r):
@@ -372,6 +374,29 @@ def verify_next():
     return {"count": count}
 
 
+@app.get("/api/steam")
+def get_steam():
+    return steam.view()
+
+
+@app.post("/api/steam/start")
+def start_steam(country: str = Body(embed=True)):
+    settings.update({"store_country": country, "steam_enabled": True})
+    steam.wake.set()
+    return {"ok": True}
+
+
+@app.post("/api/steam/mark")
+def mark_steam(product_id: str = Body(), value: str | None = Body(None)):
+    g = db.one("SELECT slug FROM games WHERE product_id=? AND owned=1", product_id)
+    if not g and not db.one("SELECT 1 FROM catalogue WHERE product_id=?", product_id):
+        raise HTTPException(404, "GOG doesn't list this game.")
+    steam.mark(product_id, value)
+    if g:
+        bus.publish("game", slug=g["slug"])
+    return {"ok": True}
+
+
 @app.post("/api/rescan")
 def rescan():
     library.rescan_all()
@@ -460,6 +485,8 @@ def save_settings(data: dict = Body()):
     if any(before[k] != after[k] for k in after if k.startswith("subdir_") or k in settings.FILTER_DEFAULTS):
         library.rescan_all()
     jobs.wake.set()
+    if any(before[k] != after[k] for k in ("steam_enabled", "store_country")):
+        steam.wake.set()
     return after
 
 

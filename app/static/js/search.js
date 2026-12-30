@@ -3,7 +3,7 @@
 
 const GB = 1024 ** 3;
 const UNITS = { b: 1, kb: 1024, mb: 1024 ** 2, gb: GB, tb: GB * 1024 };
-const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f™®©]/g, "").toLowerCase();
+export const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f™®©]/g, "").toLowerCase();
 const list = (...values) => values.flat().filter(Boolean);
 
 export const STATUS = {
@@ -11,6 +11,7 @@ export const STATUS = {
 };
 // Your own verdict on running a game under Linux; "untried" is a game without one.
 export const LINUX = { untried: "Not tried", works: "Works", "needs-work": "Needs work", ported: "Ported", broken: "Doesn't work" };
+export const STEAM = { yes: "Sold on Steam too", unavailable: "Listed, not for sale", no: "Not found on Steam", unknown: "Not compared yet" };
 const LANGUAGE_NAMES = {};
 export function setLanguages(options) { for (const o of options) LANGUAGE_NAMES[o.code] = o.name; }
 
@@ -26,6 +27,7 @@ export const FIELDS = {
   status: { kind: "exact", get: (g) => [g.status, g.local > 0 && "downloaded", g.damaged > 0 && "damaged"], values: () => [...Object.keys(STATUS), "downloaded", "damaged"], hint: "update, none, partial, downloaded" },
   platform: { kind: "exact", get: platformsOf, values: () => ["windows", "mac", "linux", "windows-only"], hint: "windows, mac, linux or windows-only" },
   linux: { kind: "exact", get: (g) => [g.linux || "untried"], values: () => Object.keys(LINUX), hint: "your verdict: untried, works, needs-work" },
+  steam: { kind: "exact", get: (g) => [g.steam || "unknown"], values: () => Object.keys(STEAM), hint: "whether Steam sells it: yes, unavailable, no" },
   lang: { kind: "exact", get: (g) => (g.languages || []).flatMap((c) => [c, LANGUAGE_NAMES[c]]), hint: "installer language, like pl" },
   genre: { ...text((g) => g.genres), hint: "like strategy" },
   theme: { ...text((g) => g.themes), hint: "like atmospheric" },
@@ -208,7 +210,7 @@ export function suggest(query, caret, games) {
   const head = tok.raw.includes(",") ? tok.raw.slice(0, tok.raw.lastIndexOf(",") + 1) : "";
   let values;
   if (tok.key === "sort") values = Object.keys(SORTS).map((v) => [v, SORTS[v].label]);
-  else if (f?.values) values = f.values().map((v) => [v, STATUS[v] || LINUX[v] || ""]);
+  else if (f?.values) values = f.values().map((v) => [v, STATUS[v] || LINUX[v] || STEAM[v] || ""]);
   else if (f?.kind === "text" && !["title", "file", "note"].includes(tok.key)) {
     const counts = new Map();
     for (const g of games) for (const v of list(f.get(g) || [])) counts.set(v, (counts.get(v) || 0) + 1);

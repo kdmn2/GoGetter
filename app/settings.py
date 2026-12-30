@@ -35,6 +35,7 @@ DEFAULTS = {
     "window_enabled": False, "window_start": "01:00", "window_end": "07:00",
     "verify_enabled": False, "verify_at": "03:00", "verify_games": 5, "verify_days": 90,
     "delete_old": False, "reserve_gb": 2, "webhook_url": "",
+    "steam_enabled": False, "store_country": "US",
 }
 NUMBER_NAMES = {"threads": "Files at the same time", "limit_rate": "Speed limit", "retries": "Retries for a failed file",
                 "check_hours": "How often", "watch_hours": "Hours between checks", "reserve_gb": "Keep free",
@@ -100,6 +101,10 @@ def update(data):
         elif key in ("window_start", "window_end", "verify_at"):
             if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(value)):
                 raise ValueError("Use 24-hour times like 01:30.")
+        elif key == "store_country":
+            value = str(value).strip().upper()
+            if not re.fullmatch(r"[A-Z]{2}", value):
+                raise ValueError("Country: use two letters, like PL or US.")
         elif key == "webhook_url":
             value = str(value).strip()
             if value and not re.match(r"https?://\S+$", value):
