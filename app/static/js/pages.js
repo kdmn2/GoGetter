@@ -1,9 +1,10 @@
 import { html, useEffect, useState } from "../vendor/preact-htm.js";
-import { bulk, Spine } from "./library.js";
+import { bulk } from "./library.js";
 import { ICONS, THEMES } from "./look.js";
 import { api, attempt, discardSettings, editSettings, loadState, saveSettings, set, settingsNow, store, toast, useStore } from "./store.js";
 import { SignIn } from "./signin.js";
 import { ago, Bar, bytes, confirmAction, Dialog, FilterEditor, Icon, plural, Switch, when } from "./ui.js";
+import { Wall } from "./wall.js";
 
 const JOB = { refresh: "Check library", watch: "Check watched games", refresh_game: "Refresh details", download: "Download", files: "Download chosen files", verify: "Verify", repair: "Repair" };
 const jobTitle = (j) => (j.type === "refresh" ? "Checking GOG for updates" : j.title);
@@ -60,15 +61,19 @@ export function Storage() {
   const old = games.filter((g) => g.old_count > 0).sort((a, b) => b.old - a.old);
   const total = local.reduce((n, g) => n + g.local, 0), oldTotal = old.reduce((n, g) => n + g.old, 0);
   const whole = Math.max(d.disk.total, total + d.disk.free), other = Math.max(0, whole - d.disk.free - total);
-  const parts = [["games", "Games", total - oldTotal], ["old", "Older versions", oldTotal], ["other", "Other files", other], ["free", "Free", d.disk.free]];
+  const parts = [["games", "Games", total - oldTotal], ["old", "Older versions", oldTotal], ["other", "Other files", other], ["free", "Free", d.disk.free]].filter((p) => p[2] > 0);
+  const top = local.slice(0, 5).reduce((n, g) => n + g.local, 0), average = total / local.length, room = Math.floor(d.disk.free / average);
+  const facts = local.length > 1 ? [[bytes(local[0].local), `Biggest: ${local[0].title}`], local.length > 10 && [`${Math.round((top / total) * 100)}%`, "taken by your five biggest games"],
+    [bytes(average), "average game"], room > 0 && [`About ${room.toLocaleString("en")}`, "more games that size would fit"]].filter(Boolean) : [];
   const remove = async (list, size) => {
     if (await confirmAction({ title: "Delete older versions?", text: `This frees ${bytes(size)}. GOG no longer offers these files, so you can't get them back.`, yes: `Delete ${bytes(size)}` }))
       bulk(list.map((g) => g.slug), "delete_old", null, (r) => `${bytes(r.freed)} deleted`);
   };
-  return html`<main class="page"><header class="page-head"><h1>${bytes(total)} of games on disk, ${bytes(d.disk.free)} free</h1><button onClick=${() => attempt(() => api("rescan", {}), "Files checked")}>Look at the disk again</button></header>
+  return html`<main class="page storage"><header class="page-head"><h1><b>${bytes(total)}</b> <span>${plural(local.length, "game")} on disk</span></h1>
+      ${facts.length > 0 && html`<dl class="facts">${facts.map(([v, l]) => html`<div><dt>${l}</dt><dd>${v}</dd></div>`)}</dl>`}<button onClick=${() => attempt(() => api("rescan", {}), "Files checked")}>Look at the disk again</button></header>
     <div class="disk" role="img" aria-label=${parts.map((p) => `${p[1]} ${bytes(p[2])}`).join(", ")}>${parts.map(([k, , n]) => html`<i data-part=${k} style=${{ flexGrow: n / whole }}></i>`)}</div>
     <ul class="legend">${parts.map(([k, l, n]) => html`<li><i data-part=${k}></i>${l} <b>${bytes(n)}</b></li>`)}</ul>
-    ${local.length > 0 && html`<section><h2>What takes the space</h2><p class="dim">Thicker spines take more space. A marigold band means there's an update.</p><div class="shelf">${local.slice(0, 200).map((g) => html`<${Spine} key=${g.slug} game=${g} by="local" />`)}</div></section>`}
+    ${local.length > 0 && html`<${Wall} games=${local} />`}
     <section><header class="section-head"><h2>Older versions</h2>${old.length > 0 && html`<button class="danger" onClick=${() => remove(old, oldTotal)}>Delete all, ${bytes(oldTotal)}</button>`}</header>
       ${old.length ? html`<ul class="plain">${old.map((g) => html`<li><a href=${`#/game/${g.slug}`}>${g.title}</a><span>${plural(g.old_count, "file")}</span><span>${bytes(g.old)}</span><button class="link" onClick=${() => remove([g], g.old)}>Delete</button></li>`)}</ul>` : html`<p class="dim">No leftovers. When a game updates, its previous installer shows up here.</p>`}</section>
     ${d.unclaimed.length > 0 && html`<section><h2>Not part of your library</h2><p class="dim">These items in ${d.path} don't match any game you own. GoGetter leaves them alone.</p><ul class="plain">${d.unclaimed.map((u) => html`<li><span>${u.name}</span><span>${bytes(u.size)}</span></li>`)}</ul></section>`}</main>`;
