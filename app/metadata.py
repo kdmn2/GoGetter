@@ -16,8 +16,9 @@ from . import bus, config, db
 wake = threading.Event()
 MAX_AGE = 30 * 86400
 RETRY_AGE = 2 * 86400
-IMAGE_SIZES = {"cover": (342, 482), "hero": (1600, 900), "icon": (96, 96), "shot": (1280, 720)}
-IMAGE_HOST = re.compile(r"^(images(-\d+)?\.gog(-statics)?\.com|.*\.gog-statics\.com)$")
+IMAGE_SIZES = {"cover": (342, 482), "hero": (1600, 900), "icon": (96, 96), "shot": (1280, 720), "video": (1280, 720)}
+IMAGE_HOST = re.compile(r"^(images(-\d+)?\.gog(-statics)?\.com|.*\.gog-statics\.com|img\.youtube\.com)$")
+YOUTUBE_ID = re.compile(r"^[\w-]{11}$", re.ASCII)
 _image_locks = {}
 _locks_guard = threading.Lock()
 Image.MAX_IMAGE_PIXELS = 60_000_000
@@ -42,6 +43,32 @@ def plain_text(markup):
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def trailers(data):
+    """YouTube ids of a product's trailers. The id ends up in an address the browser opens, so check its shape."""
+    found = [v.get("videoId") for v in (data.get("_embedded") or {}).get("videos") or [] if v.get("provider") == "youtube"]
+    return list(dict.fromkeys(v for v in found if isinstance(v, str) and YOUTUBE_ID.match(v)))[:6]
+
+
+def _same_game(title, pack):
+    """Whether a pack is an edition of this game, not a bundle of several."""
+    def plain(text):
+        return " ".join(re.findall(r"\w+", re.sub("[™®©]", "", text or "").lower()))
+    return bool(plain(title)) and f"{plain(pack)} ".startswith(f"{plain(title)} ")
+
+
+def pack_trailers(data):
+    """GOG lists some trailers only on the edition it sells, such as Cyberpunk 2077: Ultimate Edition."""
+    title = ((data.get("_embedded") or {}).get("product") or {}).get("title")
+    for pack in ((data.get("_links") or {}).get("isIncludedInGames") or [])[:4]:
+        try:
+            other = json.loads(_get(f"https://api.gog.com/v2/games/{int(pack['id'])}?locale=en-US"))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if _same_game(title, ((other.get("_embedded") or {}).get("product") or {}).get("title")) and trailers(other):
+            return trailers(other)
+    return []
+
+
 def compact(data):
     emb, links = data.get("_embedded") or {}, data.get("_links") or {}
     prod = emb.get("product") or {}
@@ -58,7 +85,7 @@ def compact(data):
         "themes": names("properties"), "features": names("features"),
         "series": (emb.get("series") or {}).get("name"),
         "released": (prod.get("globalReleaseDate") or prod.get("gogReleaseDate") or "")[:10],
-        "description": plain_text(data.get("description")),
+        "description": plain_text(data.get("description")), "videos": trailers(data),
         "store": (links.get("store") or {}).get("href"), "forum": link("forum"), "support": link("support"),
         "images": {"cover": link("boxArtImage"), "hero": link("galaxyBackgroundImage") or link("backgroundImage"),
                    "icon": link("icon"), "shots": [s for s in shots if s]},
@@ -67,7 +94,9 @@ def compact(data):
 
 def fetch(product_id):
     pid = urllib.parse.quote(str(product_id), safe="")
-    out = compact(json.loads(_get(f"https://api.gog.com/v2/games/{pid}?locale=en-US")))
+    data = json.loads(_get(f"https://api.gog.com/v2/games/{pid}?locale=en-US"))
+    out = compact(data)
+    out["videos"] = out["videos"] or pack_trailers(data)
     try:
         rating = json.loads(_get(f"https://reviews.gog.com/v1/products/{pid}/averageRating?reviewer=verified_owner"))
         if rating.get("count"):
@@ -79,24 +108,43 @@ def fetch(product_id):
 
 def _cache_file(product_id, kind, index=0):
     pid = re.sub(r"\D", "", str(product_id)) or "0"
+    if kind == "video":  # index is the YouTube id
+        return config.IMAGE_DIR / f"{pid}-video-{index}.jpg"
     return config.IMAGE_DIR / f"{pid}-{kind}{index if kind == 'shot' else ''}.jpg"
+
+
+def _first(urls):
+    for url in urls[:-1]:
+        try:
+            return _get(url, 25 << 20)
+        except urllib.error.HTTPError:
+            pass
+    return _get(urls[-1], 25 << 20)
 
 
 def image(product_id, kind, index=0):
     """Local path of a downscaled image, fetching it the first time. None if there isn't one."""
     path = _cache_file(product_id, kind, index)
-    if path.exists():
+    if kind != "video" and path.exists():
         return path
     row = db.one("SELECT json FROM meta WHERE product_id=?", product_id)
     if not row or not row["json"]:
         return None
-    images = json.loads(row["json"])["images"]
-    if kind == "shot":
-        url = images["shots"][index] if 0 <= index < len(images["shots"]) else None
+    meta = json.loads(row["json"])
+    images = meta["images"]
+    if kind == "video":
+        videos = meta.get("videos") or []
+        if not 0 <= index < len(videos):
+            return None
+        path = _cache_file(product_id, kind, videos[index])
+        # older videos have no large picture
+        urls = [f"https://img.youtube.com/vi/{videos[index]}/{size}.jpg" for size in ("maxresdefault", "hqdefault")]
+    elif kind == "shot":
+        urls = images["shots"][index:index + 1]
     else:
-        url = images.get(kind)
-    parts = urllib.parse.urlsplit(url or "")
-    if parts.scheme != "https" or not IMAGE_HOST.match(parts.hostname or ""):
+        urls = [images.get(kind)]
+    parts = [urllib.parse.urlsplit(url or "") for url in urls]
+    if not parts or any(p.scheme != "https" or not IMAGE_HOST.match(p.hostname or "") for p in parts):
         return None
     with _locks_guard:
         lock = _image_locks.setdefault(str(path), threading.Lock())
@@ -104,7 +152,7 @@ def image(product_id, kind, index=0):
         if path.exists():
             return path
         try:
-            img = Image.open(io.BytesIO(_get(url, 25 << 20)))
+            img = Image.open(io.BytesIO(_first(urls)))
             img = img.convert("RGBA" if "A" in img.getbands() or "transparency" in img.info else "RGB")
         except (OSError, ValueError, Image.DecompressionBombError):
             return None
@@ -140,7 +188,9 @@ def _due():
     return db.rows(
         "SELECT g.product_id pid, g.slug FROM games g LEFT JOIN meta m ON m.product_id=g.product_id "
         "WHERE g.owned=1 AND g.product_id<>'' AND (m.product_id IS NULL OR m.fetched_at < "
-        "CASE WHEN m.error IS NULL THEN ? ELSE ? END) ORDER BY m.fetched_at IS NOT NULL, g.title LIMIT 20",
+        "CASE WHEN m.error IS NULL THEN ? ELSE ? END "
+        # fetched by a version that didn't know about trailers yet
+        "OR (m.error IS NULL AND m.json NOT LIKE '%\"videos\": [%')) ORDER BY m.fetched_at IS NOT NULL, g.title LIMIT 20",
         now - MAX_AGE, now - RETRY_AGE)
 
 

@@ -25,7 +25,7 @@ const PATHS = {
   down: "M12 4v11M7 11l5 5 5-5M5 20h14", star: "M12 4l2.4 5.2 5.6.7-4.1 3.9 1 5.7L12 16.7 7.1 19.5l1-5.7L4 9.9l5.6-.7Z",
   covers: "M5 4h6v7H5zM13 4h6v7h-6zM5 13h6v7H5zM13 13h6v7h-6z", shelf: "M5 5h3v14H5zM10 5h5v14h-5zM17 5h2v14h-2zM3 21h18",
   table: "M4 6h16M4 12h16M4 18h16", pause: "M8 5v14M16 5v14", play: "M8 5l11 7-11 7Z", up: "M12 19V5M6 11l6-6 6 6",
-  dn: "M12 5v14M6 13l6 6 6-6", eye: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z", check: "M5 12.5l4.5 4.5L19 7.5", filter: "M4 6h16M7 12h10M10 18h4", more: "M5 12h.01M12 12h.01M19 12h.01",
+  dn: "M12 5v14M6 13l6 6 6-6", eye: "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6ZM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z", check: "M5 12.5l4.5 4.5L19 7.5", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7", expand: "M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5", filter: "M4 6h16M7 12h10M10 18h4", more: "M5 12h.01M12 12h.01M19 12h.01",
 };
 export const Icon = ({ name, fill }) => html`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill=${fill ? "currentColor" : "none"}
   stroke="currentColor" stroke-width=${name === "more" ? 3 : 1.8} stroke-linecap="round" stroke-linejoin="round"><path d=${PATHS[name]} /></svg>`;
