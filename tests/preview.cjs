@@ -82,13 +82,31 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
   });
 
   await step("steam comparison", async () => {
-    await p.goto(`${base}/#/steam`); await p.getByText("sold on Steam too").first().waitFor();
+    await p.goto(`${base}/#/steam/store`); await p.getByText("sold on Steam too").first().waitFor();
     const d = await (await fetch(`${base}/api/steam`)).json(); expect(d.games.length === 7 && d.owned.yes > 0, "wrong lists");
     await p.waitForTimeout(300); await shot(p, "steam"); await p.getByLabel("Search this list").fill("sierra"); await p.getByText("1 game", { exact: true }).waitFor(); await p.getByLabel("Search this list").fill("");
     await p.getByRole("button", { name: "It's on Steam" }).first().click(); await p.getByText("6 games", { exact: true }).waitFor();
     await p.getByText("1 game you marked").click(); await p.getByRole("button", { name: "Undo" }).click(); await p.getByText("7 games", { exact: true }).waitFor();
     await p.getByRole("link", { name: "Sold on Steam too" }).click(); await p.waitForFunction((n) => document.querySelector(".toolbar p")?.textContent.startsWith(`${n} of`), d.owned.yes); await shot(p, "steam-filter");
     await p.locator(".card-links a").first().click(); await p.getByRole("link", { name: "Steam store page" }).waitFor(); await p.waitForTimeout(400); await shot(p, "steam-game");
+  });
+
+  await step("your steam games on GOG", async () => {
+    const d = async () => (await fetch(`${base}/api/steam/owned`)).json(), row = (t) => p.locator(".offers tbody tr").filter({ hasText: t });
+    await p.goto(`${base}/#/steam`); await p.getByRole("heading", { name: "7 games you own on Steam are on GOG" }).waitFor(); await p.waitForTimeout(300); await shot(p, "steam-owned");
+    const phone = await open({ width: 390, height: 844 }); await phone.goto(`${base}/#/steam`); await phone.waitForSelector(".offers"); await shot(phone, "mobile-steam-owned");
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone page scrolls sideways"); await phone.close();
+    expect(/BioShock/.test(await p.locator(".offers tbody tr").first().textContent()), "not sorted by discount"); await row("BioShock").getByText("Sold as part of").waitFor(); await row("Beneath").getByText("Free", { exact: true }).waitFor();
+    await p.getByText("Only on sale").click(); await p.getByText("3 games", { exact: true }).waitFor(); await p.getByText("Only on sale").click();
+    await p.getByRole("button", { name: "Remove Cuphead from the list" }).click(); await p.getByText("1 game you removed").click(); await p.getByRole("button", { name: "Undo" }).click(); await row("Cuphead").waitFor();
+    await p.getByRole("button", { name: "Update the list from Steam" }).click(); const box = p.getByLabel("Paste it here"), find = p.getByRole("button", { name: "Find them on GOG" });
+    await box.fill("hello"); await p.getByText("This isn't the list from Steam").waitFor(); expect(await find.isDisabled(), "junk accepted");
+    await box.fill('{"rgOwnedApps":[]}'); await p.getByText("This list is empty").waitFor(); await shot(p, "steam-paste");
+    const sent = p.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("steam/owned"));
+    await box.fill('{"rgWishlist":[999],"rgOwnedPackages":[5],"rgOwnedApps":[7670,268910,620],"rgIgnoredApps":{"1":0}}'); await p.getByText("Found 3 items").waitFor(); await find.click();
+    expect(JSON.stringify((await sent).postDataJSON().apps) === "[7670,268910,620]", "sent more than the owned games");
+    await p.getByRole("heading", { name: "2 games you own on Steam are on GOG" }).waitFor(); expect((await d()).total === 3, "old list kept");
+    await p.getByRole("button", { name: "Forget my Steam games" }).click(); await p.getByRole("button", { name: "Forget them" }).click(); await p.getByRole("heading", { name: "Find your Steam games on GOG" }).waitFor(); await shot(p, "steam-first");
   });
 
   const looks = [["dark", "shelf"], ["light", "shelf"], ["amethyst", "dpad"], ["lilac", "letter"], ["galaxy", "planet"], ["oxblood", "fetch"], ["midnight", "shelf"]];
@@ -105,7 +123,7 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
   const n = await open({ width: 390, height: 844 });
   await n.goto(base); await n.waitForSelector(".card-links"); await n.locator(".covers li").nth(3).scrollIntoViewIfNeeded(); await n.waitForTimeout(800); await shot(n, "mobile-library");
   const w = await open({ width: 390, height: 844 });
-  await w.goto(`${base}/#/steam`); await w.waitForSelector(".table-wrap"); await shot(w, "mobile-steam");
+  await w.goto(`${base}/#/steam/store`); await w.waitForSelector(".table-wrap"); await shot(w, "mobile-steam");
   await fits(w, "Steam");
   const m = await open({ width: 390, height: 844 });
   await m.goto(`${base}/#/settings`); await m.waitForSelector(".save-bar"); await m.locator(".looks").first().scrollIntoViewIfNeeded(); await shot(m, "mobile-appearance");

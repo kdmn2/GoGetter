@@ -8,6 +8,7 @@ A self-hosted web app that downloads your GOG games with
 - Download updates for one game or all of them, with a queue you can pause and reorder.
 - Choose from several color themes and icons.
 - Record how each game runs on Linux, and find the ones you haven't tried.
+- Find the games you own on Steam on GOG, with prices, without a Steam key.
 - Compare with Steam: which of your games it sells too, and which GOG games you're missing that it doesn't sell.
 - Verify files against GOG's checksums, by hand or a few games every night, and repair or clean up old versions.
 
@@ -85,9 +86,19 @@ Each game can be marked as Works, Needs work, Ported or Doesn't work, on its own
 These are your own verdicts; a link searches ProtonDB for other people's. The saved search **To try on Linux** lists
 downloaded games that GOG offers only for Windows and that you haven't marked.
 
+## Your Steam games on GOG
+
+Open **Steam** to see which games you own on Steam are sold on GOG, with GOG's price and discount, leaving out the ones
+you already have there. No Steam key is needed and your profile can stay private: the page links to a list Steam shows
+only to you, and you copy and paste it. Your browser picks out the numbers of your games and sends only those to GoGetter.
+
+Games are matched through GOG's cross-store database, then by title. Games GOG sells only inside a pack are shown with
+that pack. Remove a wrong match with one click. Prices are read once a day. To add games you bought on Steam later,
+paste the list again.
+
 ## Comparing with Steam
 
-Open **Steam**, set your country and choose **Start comparing**. No Steam account is needed. You get:
+Open **Steam**, then **GOG's catalogue**, set your country and choose **Start comparing**. No Steam account is needed. You get:
 
 - **Your GOG games** split into sold on Steam too, listed but not for sale (withdrawn, unreleased, or not sold in your
   country), and not found. Each group opens in the library, where `steam:` filters combine with the others.

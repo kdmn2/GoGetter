@@ -21,8 +21,8 @@ def app(tmp_path_factory):
     for name in [m for m in sys.modules if m == "app" or m.startswith("app.")]:
         del sys.modules[name]
     main = importlib.import_module("app.main")
-    from app import config, lgog, metadata, settings, steam
-    metadata.start = steam.start = lambda: None  # no network in tests
+    from app import config, lgog, metadata, settings, steam, steamlib
+    metadata.start = steam.start = steamlib.start = lambda: None  # no network in tests
     config.ensure_dirs()
     for name in lgog.SESSION_FILES:
         (config.LGOG_CONF / name).write_text("{}\n")
