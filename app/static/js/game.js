@@ -2,7 +2,7 @@ import { html, useEffect, useRef, useState } from "../vendor/preact-htm.js";
 import { bulk } from "./library.js";
 import { LINUX } from "./search.js";
 import { api, attempt, useStore } from "./store.js";
-import { ago, Bar, bytes, confirmAction, FilterEditor, go, Icon, Menu, names, plural, Status, when } from "./ui.js";
+import { ago, Bar, bytes, confirmAction, Cover, FilterEditor, go, Icon, Menu, names, plural, Status, when } from "./ui.js";
 
 const STATE = { ok: "On disk", partial: "Incomplete", changed: "Newer on GOG", missing: "Not on disk" };
 const PLATFORM = { windows: "Windows", mac: "Mac", linux: "Linux" };
@@ -12,15 +12,15 @@ export function Game({ slug, close, search }) {
   const { games, jobs, tick, state } = useStore();
   const [g, setG] = useState(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState("files");
+  const [tab, setTab] = useState("about");
   const panel = useRef();
   const job = jobs.active.find((j) => j.slug === slug);
   const load = () => api(`games/${encodeURIComponent(slug)}`).then(setG, (e) => setError(e.message));
-  useEffect(() => { setG(null); setError(""); setTab("files"); load(); }, [slug]);
+  useEffect(() => { setG(null); setError(""); setTab("about"); load(); }, [slug]);
   useEffect(() => { if (tick[slug]) load(); }, [tick[slug]]);
   useEffect(() => { panel.current?.focus(); }, [slug]);
   useEffect(() => {
-    const esc = (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close(); };
+    const esc = (e) => { if (e.key === "Escape" && !document.fullscreenElement && !document.querySelector("dialog[open]")) close(); };
     addEventListener("keydown", esc);
     return () => removeEventListener("keydown", esc);
   }, []);
@@ -37,9 +37,10 @@ export function Game({ slug, close, search }) {
     const p = job?.progress;
     const have = g.files.find((f) => f.code === "bi" && f.wanted && f.had_version)?.had_version;
     const chips = (key, values) => values.map((v, i) => html`${i > 0 && ", "}<button class="link" onClick=${() => search(`${key}:${/[\s,]/.test(v) ? `"${v}"` : v}`)}>${v}</button>`);
+    const meta = [names(g.developers), g.year, g.rating && `${g.rating} of 5 from ${plural(g.votes, "GOG owner")}`].filter(Boolean);
     return html`<header class="hero" style=${{ "--hero": g.cover ? `url(api/img/${g.product_id}/hero)` : "none", "--spine": g.color }}>
-        <div><h1>${g.title}</h1><p>${names(g.developers)}${g.year ? `${g.developers.length ? ", " : ""}${g.year}` : ""}</p></div></header>
-      <div class="game-actions"><div class="row">
+        <div class="hero-text"><h1>${g.title}</h1><p>${meta.map((m) => html`<span>${m}</span>`)}</p></div></header>
+      <div class="game-head"><div class="box-art"><${Cover} key=${g.product_id} game=${g} eager /></div><div class="game-actions"><div class="row">
           ${job ? html`<button onClick=${() => attempt(() => api(`jobs/${job.id}/cancel`, {}), "Cancelled")}>Cancel ${job.type === "verify" ? "verification" : "download"}</button>`
             : main ? html`<button class="primary" onClick=${() => act("download", null, "Added to downloads")}>${main}</button>`
             : g.status === "current" ? html`<button onClick=${() => act("verify", null, "Verification added to the queue")}>Verify files</button>` : null}
@@ -53,16 +54,14 @@ export function Game({ slug, close, search }) {
             ${g.steam && html`<button onClick=${() => attempt(() => api("steam/mark", { product_id: g.product_id, value: g.steam === "yes" ? "no" : "yes" }), "Steam status corrected").then(load)}>${g.steam === "yes" ? "This isn't on Steam" : "This is on Steam"}</button>`}
             <button onClick=${() => act("hidden", !g.hidden, g.hidden ? "Shown again" : "Hidden. Find it with is:hidden")}>${g.hidden ? "Show in library" : "Hide from library"}</button>
             ${g.local > 0 && html`<button class="danger" onClick=${remove}>Delete from disk</button>`}</${Menu}></div>
-        <p class="line"><${Status} value=${g.status} />${g.version && html`<span>${have && have !== g.version ? `You have ${have}, GOG has ${g.version}` : `Version ${g.version}`}</span>`}${g.local > 0 && html`<span>${bytes(g.local)} on disk</span>`}${g.store && html`<a href=${g.store} target="_blank" rel="noreferrer">GOG store page</a>`}${g.steam === "yes" && (g.appid ? html`<a href=${`https://store.steampowered.com/app/${g.appid}`} target="_blank" rel="noreferrer">Steam store page</a>` : html`<span>Sold on Steam too</span>`)}${g.steam === "no" && html`<span>Not found on Steam</span>`}${g.steam === "unavailable" && html`<span>Not for sale on Steam</span>`}${g.checked_at && g.local > 0 && html`<span title=${when(g.checked_at)}>Files checked ${ago(g.checked_at)}</span>`}${g.damaged > 0 && html`<span class="problem">${plural(g.damaged, "damaged file")}. Repair files to fix.</span>`}</p>
-        <div class="row"><label for="linux-status">Linux status</label><select id="linux-status" value=${g.linux || "untried"} onChange=${(e) => act("linux", e.target.value === "untried" ? null : e.target.value, "Linux status saved")}>${Object.entries(LINUX).map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select>
-          <a href=${`https://www.protondb.com/search?q=${encodeURIComponent(g.title.replace(/[™®©]/g, ""))}`} target="_blank" rel="noreferrer">Search ProtonDB</a></div>
+        <p class="line"><${Status} value=${g.status} />${g.version && html`<span>${have && have !== g.version ? `You have ${have}, GOG has ${g.version}` : `Version ${g.version}`}</span>`}${g.local > 0 && html`<span>${bytes(g.local)} on disk</span>`}${g.checked_at && g.local > 0 && html`<span title=${when(g.checked_at)}>Files checked ${ago(g.checked_at)}</span>`}${g.damaged > 0 && html`<span class="problem">${plural(g.damaged, "damaged file")}. Repair files to fix.</span>`}</p>
         ${job && html`<div class="job-line"><${Bar} value=${p?.bytes_done || 0} total=${p?.bytes_total} label="Download progress" /><p>${job.state === "queued" ? "Waiting in the queue" : p?.bytes_total ? `${bytes(p.bytes_done)} of ${bytes(p.bytes_total)}, ${bytes(p.rate)}/s` : p?.step?.label || "Starting"}</p></div>`}
-      </div>
-      <div class="tabs" role="tablist" onKeyDown=${(e) => { const t = ["files", "about", "options", "history"], d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = t[(t.indexOf(tab) + d + 4) % 4]; setTab(n); document.getElementById(`tab-${n}`).focus(); } }}>
-        ${[["files", "Files"], ["about", "About"], ["options", "Options"], ["history", "History"]].map(([k, l]) => html`<button role="tab" id=${`tab-${k}`} aria-selected=${tab === k} aria-controls="tab-panel" tabindex=${tab === k ? 0 : -1} onClick=${() => setTab(k)}>${l}</button>`)}</div>
+      </div></div>
+      <div class="tabs" role="tablist" onKeyDown=${(e) => { const t = ["about", "files", "options", "history"], d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = t[(t.indexOf(tab) + d + 4) % 4]; setTab(n); document.getElementById(`tab-${n}`).focus(); } }}>
+        ${[["about", "Overview"], ["files", "Files"], ["options", "Options"], ["history", "History"]].map(([k, l]) => html`<button role="tab" id=${`tab-${k}`} aria-selected=${tab === k} aria-controls="tab-panel" tabindex=${tab === k ? 0 : -1} onClick=${() => setTab(k)}>${l}</button>`)}</div>
       <div role="tabpanel" id="tab-panel" aria-labelledby=${`tab-${tab}`}>
         ${tab === "files" ? html`<${Files} g=${g} act=${act} reload=${load} busy=${job?.state === "running"} />`
-          : tab === "about" ? html`<${About} g=${g} chips=${chips} />`
+          : tab === "about" ? html`<${About} key=${g.slug} g=${g} chips=${chips} act=${act} />`
           : tab === "options" ? html`<${Options} g=${g} act=${act} state=${state} allTags=${[...new Set(games.flatMap((x) => x.tags))].sort()} />`
           : html`<${History} g=${g} />`}</div>`;
   };
@@ -107,17 +106,72 @@ function Files({ g, act, reload, busy }) {
       ${onDisk.length > 0 && html`<button class="danger" disabled=${busy} onClick=${removeChosen}>Delete from disk</button>`}</div>`}</div>`;
 }
 
-function About({ g, chips }) {
-  const [log, setLog] = useState(false);
+// Trailers and screenshots in one viewer. YouTube is contacted only once someone presses play.
+function Media({ g }) {
+  const items = [...g.videos.map((id, i) => ({ id, src: `api/img/${g.product_id}/video?n=${i}`, name: g.videos.length > 1 ? `Trailer ${i + 1} of ${g.videos.length}` : "Trailer" })),
+    ...Array.from({ length: g.shots }, (_, i) => ({ src: `api/img/${g.product_id}/shot?n=${i}`, name: `Screenshot ${i + 1} of ${g.shots}` }))];
+  const [at, setAt] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const stage = useRef(), strip = useRef();
+  const show = (i) => { setPlaying(false); setAt((i + items.length) % items.length); };
+  useEffect(() => {
+    const s = strip.current, t = s?.children[at];
+    if (t) s.scrollTo({ left: t.offsetLeft - (s.clientWidth - t.clientWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [at]);
+  const search = !g.videos.length && html`<a href=${`https://www.youtube.com/results?search_query=${encodeURIComponent(`${g.title.replace(/[™®©]/g, "")} game trailer`)}`} target="_blank" rel="noreferrer">Search YouTube for a trailer</a>`;
+  if (!items.length) return html`<p>${search}</p>`;
+  const item = items[Math.min(at, items.length - 1)];
+  const full = () => (document.fullscreenElement ? document.exitFullscreen() : stage.current.requestFullscreen?.());
+  const keys = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && !playing) { e.preventDefault(); show(at + d); } };
+  return html`<section class="media" aria-label="Trailers and screenshots">
+    <div class="stage" ref=${stage} onKeyDown=${keys}>
+      ${playing ? html`<iframe src=${`https://www.youtube-nocookie.com/embed/${item.id}?autoplay=1&rel=0&playsinline=1`} title=${`${g.title}: ${item.name}`}
+          allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+        : html`<button class="frame" aria-label=${item.id ? `Play ${item.name.toLowerCase()}` : `${item.name}, full screen`} onClick=${() => (item.id ? setPlaying(true) : full())}>
+            <img key=${item.src} src=${item.src} alt="" />${item.id && html`<span class="play"><${Icon} name="play" fill /></span>`}</button>
+          ${items.length > 1 && html`<button class="step icon-only" aria-label="Previous" onClick=${() => show(at - 1)}><${Icon} name="left" /></button>
+            <button class="step next icon-only" aria-label="Next" onClick=${() => show(at + 1)}><${Icon} name="right" /></button>`}`}</div>
+    <div class="caption"><span aria-live="polite">${item.name}</span>${item.id ? html`<a href=${`https://www.youtube.com/watch?v=${item.id}`} target="_blank" rel="noreferrer">Watch on YouTube</a>` : search}
+      ${!item.id && html`<button class="quiet icon-only" aria-label="Full screen" title="Full screen" onClick=${full}><${Icon} name="expand" /></button>`}</div>
+    ${items.length > 1 && html`<div class="thumbs" ref=${strip}>${items.map((x, i) => html`<button key=${x.src} aria-label=${x.name} aria-current=${i === at} onClick=${() => show(i)}><img src=${x.src} alt="" loading="lazy" />${x.id && html`<span class="play"><${Icon} name="play" fill /></span>`}</button>`)}</div>`}</section>`;
+}
+
+// GOG's text arrives with "• " lines and a blank line around each one; show those as real lists.
+function Prose({ text }) {
+  const blocks = [];
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const item = line.startsWith("•") && line.slice(1).trim();
+    if (item === "") continue;
+    if (item === false) blocks.push(line);
+    else if (Array.isArray(blocks.at(-1))) blocks.at(-1).push(item);
+    else blocks.push([item]);
+  }
+  return blocks.map((b) => (Array.isArray(b) ? html`<ul>${b.map((i) => html`<li>${i}</li>`)}</ul>` : html`<p>${b}</p>`));
+}
+
+function Long({ text, limit, more, kind }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > limit;
+  return html`<div class=${`prose ${kind}`} data-open=${String(open || !long)}><${Prose} text=${text} /></div>
+    ${long && html`<button class="link" aria-expanded=${open} onClick=${() => setOpen(!open)}>${open ? "Show less" : more}</button>`}`;
+}
+
+function About({ g, chips, act }) {
   const facts = [["Genre", "genre", g.genres], ["Theme", "theme", g.themes], ["Features", "feature", g.features], ["Developer", "dev", g.developers], ["Publisher", "pub", g.publishers], ["Series", "series", g.series ? [g.series] : []]].filter((f) => f[2]?.length);
-  return html`<div class="about">
-    ${g.shots > 0 && html`<div class="shots" tabindex="0" role="region" aria-label="Screenshots">${Array.from({ length: g.shots }, (_, i) => html`<img src=${`api/img/${g.product_id}/shot?n=${i}`} alt=${`Screenshot ${i + 1}`} loading="lazy" />`)}</div>`}
-    ${g.serials.map((s) => html`<section class="serial"><h2>Serial number${g.serials.length > 1 ? `: ${s.title}` : ""}</h2><code>${s.text}</code></section>`)}
-    ${g.description && html`<div class="prose">${g.description.split("\n\n").map((p) => html`<p>${p}</p>`)}</div>`}
-    <dl>${facts.map(([l, k, v]) => html`<dt>${l}</dt><dd>${chips(k, v)}</dd>`)}${g.released && html`<dt>Released</dt><dd>${g.released}</dd>`}${g.rating && html`<dt>GOG rating</dt><dd>${g.rating} of 5, ${plural(g.votes, "owner")}</dd>`}
-      <dt>In your library since</dt><dd>${new Date(g.first_seen * 1000).toLocaleDateString([], { dateStyle: "medium" })}</dd></dl>
-    <p class="row">${[["Store page", g.store], ["Forum", g.forum], ["Support", g.support]].filter((l) => l[1]?.startsWith("https://")).map(([l, u]) => html`<a href=${u} target="_blank" rel="noreferrer">${l}</a>`)}</p>
-    ${g.changelog && html`<section><h2>Changelog</h2><div class="prose changelog" data-open=${log}>${g.changelog}</div>${g.changelog.length > 700 && html`<button class="link" onClick=${() => setLog(!log)}>${log ? "Show less" : "Show the whole changelog"}</button>`}</section>`}</div>`;
+  const links = [["GOG store page", g.store], ["Steam store page", g.steam === "yes" && g.appid && `https://store.steampowered.com/app/${g.appid}`], ["GOG forum", g.forum], ["GOG support", g.support],
+    ["Search ProtonDB", `https://www.protondb.com/search?q=${encodeURIComponent(g.title.replace(/[™®©]/g, ""))}`]].filter((l) => l[1] && l[1].startsWith("https://"));
+  const steam = { no: "Not found on Steam", unavailable: "Not for sale on Steam", yes: !g.appid && "Sold on Steam too" }[g.steam];
+  return html`<div class="about"><div class="about-main">
+      <${Media} g=${g} />
+      ${g.description && html`<section><h2>About this game</h2><${Long} text=${g.description} limit=${900} more="Read more" kind="story" /></section>`}
+      ${g.changelog && html`<section><h2>Changelog</h2><${Long} text=${g.changelog} limit=${500} more="Show the whole changelog" kind="changelog" /></section>`}</div>
+    <div class="about-side">
+      ${g.serials.map((s) => html`<section class="serial"><h2>Serial number${g.serials.length > 1 ? `: ${s.title}` : ""}</h2><code>${s.text}</code></section>`)}
+      <dl>${facts.map(([l, k, v]) => html`<dt>${l}</dt><dd>${chips(k, v)}</dd>`)}${g.released && html`<dt>Released</dt><dd>${new Date(`${g.released}T12:00`).toLocaleDateString([], { dateStyle: "medium" })}</dd>`}
+        <dt>Platforms</dt><dd>${g.platforms.map((p) => PLATFORM[p]).join(", ")}</dd>
+        <dt>In your library since</dt><dd>${new Date(g.first_seen * 1000).toLocaleDateString([], { dateStyle: "medium" })}</dd></dl>
+      <div class="field"><label for="linux-status">Linux status</label><select id="linux-status" value=${g.linux || "untried"} onChange=${(e) => act("linux", e.target.value === "untried" ? null : e.target.value, "Linux status saved")}>${Object.entries(LINUX).map(([k, l]) => html`<option value=${k}>${l}</option>`)}</select></div>
+      <ul class="links">${links.map(([l, u]) => html`<li><a href=${u} target="_blank" rel="noreferrer">${l}</a></li>`)}${steam && html`<li class="dim">${steam}</li>`}</ul></div></div>`;
 }
 
 function Options({ g, act, state, allTags }) {

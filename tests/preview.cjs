@@ -75,6 +75,14 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     expect((await (await fetch(`${base}/api/library`)).json()).filter((x) => x.linux === "ported").length === 3, "bulk not saved");
     await p.goto(base); await p.getByRole("button", { name: "Table", exact: true }).click(); await p.waitForTimeout(300); await shot(p, "table-linux"); await p.getByRole("button", { name: "Covers", exact: true }).click();
   });
+  await step("trailers and screenshots", async () => {
+    await p.goto(`${base}/#/game/diablo`); await p.reload(); await p.getByRole("button", { name: "Play trailer 1" }).waitFor({ timeout: 40000 });
+    expect(await p.locator(".stage iframe").count() === 0, "YouTube loaded before Play"); await p.waitForTimeout(1500); await shot(p, "game-overview");
+    await p.getByRole("button", { name: "Play trailer 1" }).click(); expect(/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?/.test(await p.locator(".stage iframe").getAttribute("src")), "bad player address");
+    await p.getByRole("button", { name: "Screenshot 2 of" }).click(); await p.getByText(/^Screenshot 2 of/).waitFor(); expect(await p.locator(".stage iframe").count() === 0, "player still there");
+    const story = p.locator(".story"), cut = (await story.boundingBox()).height; await p.getByRole("button", { name: "Read more" }).click(); expect((await story.boundingBox()).height > cut, "description not shortened");
+    await p.getByRole("button", { name: "Close" }).click();
+  });
   await step("nightly file check", async () => {
     await p.goto(`${base}/#/settings`); await p.getByText("Check a few games every night").click(); await p.getByLabel("Games each night").fill("3"); await p.getByLabel("Start at").scrollIntoViewIfNeeded(); await shot(p, "nightly-check");
     await save().click(); await bar.getByText("All changes saved").waitFor(); const s = await server(); expect(s.verify_enabled && s.verify_games === 3 && s.verify_at === "03:00", "not saved");

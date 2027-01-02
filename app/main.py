@@ -66,7 +66,8 @@ async def guard(request: Request, call_next):
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; "
+        "frame-src https://www.youtube-nocookie.com")  # trailers, loaded only after Play
     if not path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-cache"
     return resp
@@ -225,7 +226,7 @@ def get_game(slug: str):
             "changelog": metadata.plain_text(g["details"].get("changelog")), "serials": list(serials(g["details"])),
             "description": meta.get("description", ""), "released": meta.get("released"),
             "forum": meta.get("forum"), "support": meta.get("support"),
-            "shots": len(meta.get("images", {}).get("shots", [])),
+            "shots": len(meta.get("images", {}).get("shots", [])), "videos": meta.get("videos") or [],
             "events": db.rows("SELECT ts,kind,text FROM events WHERE slug=? ORDER BY id DESC LIMIT 20", slug)}
 
 

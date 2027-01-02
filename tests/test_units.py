@@ -71,9 +71,10 @@ def test_settings_are_validated(bad, app):
         live.update(bad)
 
 
-def test_library_from_before_the_rename_is_kept(tmp_path, monkeypatch):
+def test_library_from_before_the_rename_is_kept(tmp_path, monkeypatch, finish):
     import sqlite3
     from app import config
+    finish()  # a library load still running would write to the wrong place
     for name in ("LGOG_CONF", "LGOG_CACHE", "LGOG_XML", "IMAGE_DIR", "LOG_DIR"):
         monkeypatch.setattr(config, name, tmp_path / name)
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
@@ -132,9 +133,10 @@ def test_every_theme_and_icon_on_offer_exists():
     assert f'href="icons/{offered[1][0]}.svg"' in (static / "index.html").read_text()
 
 
-def test_an_existing_database_gains_the_new_columns(tmp_path, monkeypatch):
+def test_an_existing_database_gains_the_new_columns(tmp_path, monkeypatch, finish):
     import sqlite3
     from app import config, db
+    finish()  # a library load still running would write to the wrong place
     path = tmp_path / "old.db"
     old = sqlite3.connect(path)
     old.executescript(db.SCHEMA + """
@@ -159,3 +161,68 @@ def test_linux_statuses_have_labels(app):
     from app import main
     line = re.search(r"export const LINUX = \{(.*?)\};", (Path(main.__file__).parent / "static/js/search.js").read_text()).group(1)
     assert set(re.findall(r'([\w-]+)"?: "', line)) == {"untried", *main.LINUX}
+
+
+def _product(title, videos=(), packs=()):
+    return {"_embedded": {"product": {"title": title}, "videos": [{"provider": p, "videoId": i} for p, i in videos]},
+            "_links": {"isIncludedInGames": [{"id": i} for i in packs]}}
+
+
+def test_trailers_keep_only_real_youtube_ids():
+    data = _product("X", [("youtube", "9Lnk_to-sGg"), ("youtube", "9Lnk_to-sGg"), ("wistia", "hn5qre2m03a"),
+                          ("youtube", '"><script>x'), ("youtube", None), ("youtube", "2z4RdOo2NFQ")])
+    assert metadata.trailers(data) == metadata.compact(data)["videos"] == ["9Lnk_to-sGg", "2z4RdOo2NFQ"]
+    assert metadata.trailers({}) == []
+
+
+def test_trailer_may_come_from_an_edition_but_not_from_a_bundle(monkeypatch):
+    import json
+    packs = {1: _product("Classic RPG Bundle", [("youtube", "aaaaaaaaaaa")]), 2: _product("Cyberpunk 2077™: Ultimate Edition", [("youtube", "bbbbbbbbbbb")])}
+    monkeypatch.setattr(metadata, "_get", lambda url, limit=0: json.dumps(packs[int(url.split("/games/")[1].split("?")[0])]))
+    assert metadata.pack_trailers(_product("Cyberpunk 2077", packs=[1, 2])) == ["bbbbbbbbbbb"]
+    assert metadata.pack_trailers(_product("Cyberpunk 2077", packs=[1])) == []
+    assert metadata.pack_trailers(_product("Cyber", packs=[2])) == []
+
+
+def test_trailer_picture_falls_back_to_the_small_one(tmp_path, monkeypatch, app):
+    import io
+    import json
+    import urllib.error
+    from PIL import Image
+    from app import config, db, metadata as live
+    asked, png = [], io.BytesIO()
+    Image.new("RGB", (480, 360), "red").save(png, "PNG")
+
+    def get(url, limit=0):
+        asked.append(url.rsplit("/", 1)[1])
+        if "maxres" in url:
+            raise urllib.error.HTTPError(url, 404, "no", {}, None)
+        return png.getvalue()
+    monkeypatch.setattr(live, "_get", get)
+    monkeypatch.setattr(config, "IMAGE_DIR", tmp_path)
+    db.run("INSERT INTO meta(product_id,json) VALUES('77',?)", json.dumps({"images": {"shots": []}, "videos": ["9Lnk_to-sGg"]}))
+    assert app.get("/api/img/77/video?n=0").status_code == 200 and asked == ["maxresdefault.jpg", "hqdefault.jpg"]
+    assert app.get("/api/img/77/video?n=0").status_code == 200 and len(asked) == 2  # from the cache
+    assert app.get("/api/img/77/video?n=1").status_code == 404
+    db.run("DELETE FROM meta WHERE product_id='77'")
+
+
+def test_details_from_before_trailers_are_fetched_again(app, finish):
+    import json
+    import time
+    from app import db, metadata as live
+    finish()  # the library loads in the background, and would fill the batch
+    db.run("UPDATE games SET owned=0")
+    now = time.time()
+    for pid, blob, error in (("old", {"description": 'say "videos": ['}, None), ("new", {"videos": []}, None), ("failed", {}, "HTTP 500")):
+        db.run("INSERT INTO games(slug,product_id,title) VALUES(?,?,?)", f"t-{pid}", f"t-{pid}", pid)
+        db.run("INSERT INTO meta(product_id,json,fetched_at,error) VALUES(?,?,?,?)", f"t-{pid}", json.dumps(blob), now, error)
+    assert [r["pid"] for r in live._due() if r["pid"].startswith("t-")] == ["t-old"]
+    db.run("DELETE FROM games WHERE slug LIKE 't-%'")
+    db.run("UPDATE games SET owned=1")
+    db.run("DELETE FROM meta WHERE product_id LIKE 't-%'")
+
+
+def test_page_may_frame_only_the_trailer_player(app):
+    policy = app.get("/").headers["content-security-policy"]
+    assert "frame-src https://www.youtube-nocookie.com" in policy and "default-src 'self'" in policy
