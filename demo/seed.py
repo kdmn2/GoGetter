@@ -72,6 +72,19 @@ def run():
         db.run("INSERT INTO catalogue VALUES(?,?,?,?,?,?,?,?,?)", f"99{i}", title, "https://www.gog.com/en/games", developer, year,
                json.dumps([genre]), json.dumps(["windows"] + ["linux"] * (i % 3 == 0)), 3.5 + i / 10, 20 * i)
         db.run("INSERT INTO steam VALUES(?,?,?,NULL,?)", f"99{i}", state, 8080 if state != "no" else None, now)
+    shop = "https://www.gog.com/en/games"
+    for i, (title, kind, price, base, off, rating, year) in enumerate((
+            ("BioShock\u2122 Remastered", "pack", 3.99, 19.99, 80, 4.1, 2016), ("Cuphead", "game", 13.99, 19.99, 30, 4.8, 2017),
+            ("Disco Elysium - The Final Cut", "game", 9.99, 39.99, 75, 4.8, 2019), ("Baldur's Gate 3", "game", 59.99, 59.99, 0, 4.7, 2023),
+            ("Beneath a Steel Sky (1994)", "game", 0, 0, 0, 4.6, 1994), ("DUSK", "game", 19.99, 19.99, 0, 4.7, 2018))):
+        db.run("INSERT INTO offers VALUES(?,?,?,?,?,?,?,?,?,?,?)", f"88{i}", title, kind, shop, price, f"${price}", f"${base}", off, rating, 900 - i, year)
+    for appid, title, gog, packs in (
+            (7670, "BioShock\u2122", ["1"], ["880"]), (268910, "Cuphead", ["881"], []), (632470, "Disco Elysium", ["882"], []), (1086940, "Baldur's Gate 3", ["883"], []),
+            (1368340, "Beneath a Steel Sky", ["884"], []), (519860, "DUSK", [], []), (413150, "Stardew Valley", [], []), (620, "Portal 2", [], []), (70, "Half-Life", [], [])):
+        db.run("INSERT INTO steam_owned VALUES(?,?,NULL,'game',?,?,0,?)", appid, title, json.dumps(gog), json.dumps(packs), now)
+    db.run("INSERT INTO steam_owned VALUES(378648,'The Witcher 3: Wild Hunt - Blood and Wine',NULL,'other','[]','[]',0,?)", now)
+    db.kv_set("steam_owned_at", now)
+    db.kv_set("offers_at", now)
     settings.update({"steam_enabled": True, "store_country": "PL"})
     db.kv_set("catalogue_at", now)
     for slug in ("stardew_valley", "hollow_knight", "beyond_good_and_evil"):

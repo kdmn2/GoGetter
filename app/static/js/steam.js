@@ -1,25 +1,30 @@
 import { html, useEffect, useMemo, useState } from "../vendor/preact-htm.js";
 import { fold } from "./search.js";
 import { api, attempt, loadState, useStore } from "./store.js";
+import { SteamOwned } from "./steamlib.js";
 import { ago, plural } from "./ui.js";
 
-const region = () => { const r = (navigator.language || "").split("-")[1]; return /^[A-Z]{2}$/.test(r || "") ? r : "US"; };
+export const region = () => { const r = (navigator.language || "").split("-")[1]; return /^[A-Z]{2}$/.test(r || "") ? r : "US"; };
 const ORDER = {
   title: ["Title", (a, b) => a.title.localeCompare(b.title)], rating: ["GOG rating", (a, b) => (b.rating || 0) - (a.rating || 0) || b.votes - a.votes],
   votes: ["Most reviewed", (a, b) => b.votes - a.votes], year: ["Oldest first", (a, b) => (a.year || 9999) - (b.year || 9999)], new: ["Newest first", (a, b) => (b.year || 0) - (a.year || 0)],
 };
 const PLATFORM = { windows: "Win", mac: "Mac", linux: "Linux" };
 
-export function Steam() {
+const Views = ({ view }) => html`<nav class="steam-views" aria-label="Steam">${[["owned", "", "Your Steam games"], ["store", "/store", "GOG's catalogue"]].map(([k, path, label]) =>
+  html`<a href=${`#/steam${path}`} aria-current=${view === k ? "page" : undefined}>${label}</a>`)}</nav>`;
+export const Steam = ({ view }) => html`<main class="page"><${Views} view=${view} />${view === "store" ? html`<${Comparison} />` : html`<${SteamOwned} />`}</main>`;
+
+function Comparison() {
   const { steamTick, state } = useStore();
   const [d, setD] = useState(null);
   const load = () => attempt(async () => setD(await api("steam")));
   useEffect(() => { load(); }, [steamTick, state.settings.steam_enabled]);
-  if (!d) return html`<main class="page"><p class="boot">Loading…</p></main>`;
+  if (!d) return html`<p class="boot">Loading…</p>`;
   if (!d.enabled) return html`<${Intro} load=${load} />`;
   const { owned, progress: p } = d, known = owned.yes + owned.unavailable + owned.no;
   const link = (q, text) => html`<a href=${`#/library?q=${encodeURIComponent(q)}`}>${text}</a>`;
-  return html`<main class="page"><header class="page-head"><h1>${known ? `${owned.yes} of your ${plural(known, "game")} ${owned.yes === 1 ? "is" : "are"} sold on Steam too` : "Comparing your games with Steam"}</h1></header>
+  return html`<header class="page-head"><h1>${known ? `${owned.yes} of your ${plural(known, "game")} ${owned.yes === 1 ? "is" : "are"} sold on Steam too` : "Comparing your games with Steam"}</h1></header>
     ${p && html`<div class="job-line"><p role="status">${p.label}${p.total ? `, ${p.done.toLocaleString("en")} of ${p.total.toLocaleString("en")}` : ""}. The first comparison can take half an hour. You can leave this page.</p><div class="bar"><b style=${{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }}></b></div></div>`}
     ${d.error && html`<p class="problem" role="alert">${d.error}</p>`}
     <section><h2>Your GOG games</h2><ul class="plain">
@@ -27,7 +32,7 @@ export function Steam() {
       <li>${link("steam:unavailable", "Listed on Steam, but not for sale")}<b>${owned.unavailable}</b></li>
       <li>${link("steam:no", "Not found on Steam")}<b>${owned.no}</b></li>
       ${owned.unknown > 0 && html`<li>${link("steam:unknown", "Not compared yet")}<b>${owned.unknown}</b></li>`}</ul></section>
-    <${Missing} d=${d} load=${load} /></main>`;
+    <${Missing} d=${d} load=${load} />`;
 }
 
 function Intro({ load }) {
@@ -36,11 +41,11 @@ function Intro({ load }) {
     e.preventDefault();
     if (await attempt(() => api("steam/start", { country }), "Comparison started")) { await loadState(); load(); }
   };
-  return html`<main class="page"><header class="page-head"><h1>Compare GOG with Steam</h1></header>
+  return html`<header class="page-head"><h1>Compare GOG with Steam</h1></header>
     <p>See which of your GOG games Steam sells too, and which GOG games you don't own that Steam doesn't sell. You don't need a Steam account.</p>
     <p class="dim">GoGetter looks up GOG's whole catalogue. Titles GOG can't match, including some of yours, are searched for on Steam. The first comparison can take half an hour and runs in the background.</p>
     <form class="row" onSubmit=${begin}><label class="field"><span>Your country</span><input required pattern="[A-Za-z]{2}" maxlength="2" size="4" value=${country} onInput=${(e) => setCountry(e.target.value.toUpperCase())} /><small>Two letters, like PL. Stores differ by country.</small></label>
-      <button class="primary">Start comparing</button></form></main>`;
+      <button class="primary">Start comparing</button></form>`;
 }
 
 function Missing({ d, load }) {

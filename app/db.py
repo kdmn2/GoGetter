@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS steam(
 CREATE TABLE IF NOT EXISTS catalogue(
   product_id TEXT PRIMARY KEY, title TEXT, store TEXT, developer TEXT, year INTEGER, genres TEXT,
   platforms TEXT, rating REAL, votes INTEGER);
+CREATE TABLE IF NOT EXISTS steam_owned(
+  appid INTEGER PRIMARY KEY, title TEXT, year INTEGER, kind TEXT, gog TEXT, packs TEXT, hidden INTEGER DEFAULT 0, checked_at REAL);
+CREATE TABLE IF NOT EXISTS offers(
+  product_id TEXT PRIMARY KEY, title TEXT, kind TEXT, store TEXT, price REAL, final TEXT, base TEXT, discount INTEGER,
+  rating REAL, votes INTEGER, year INTEGER);
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT, slug TEXT, title TEXT, params TEXT,
   state TEXT, position REAL, trigger TEXT, message TEXT DEFAULT '', bytes INTEGER DEFAULT 0,

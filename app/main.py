@@ -11,7 +11,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import auth, bus, config, db, jobs, lgog, library, metadata, settings, steam
+from . import auth, bus, config, db, jobs, lgog, library, metadata, settings, steam, steamlib
 from .login import login
 
 STATIC = Path(__file__).parent / "static"
@@ -32,6 +32,7 @@ async def lifespan(_app):
     jobs.start_scheduler()
     metadata.start()
     steam.start()
+    steamlib.start()
     yield
 
 
@@ -386,6 +387,30 @@ def start_steam(country: str = Body(embed=True)):
     return {"ok": True}
 
 
+@app.get("/api/steam/owned")
+def get_steam_owned():
+    return steamlib.view()
+
+
+@app.post("/api/steam/owned")
+def save_steam_owned(apps: list = Body(), country: str = Body()):
+    count = steamlib.save(apps, country)
+    bus.publish("steam")
+    return {"count": count}
+
+
+@app.post("/api/steam/owned/hide")
+def hide_steam_owned(appid: int = Body(), hidden: bool = Body()):
+    steamlib.hide(appid, hidden)
+    return {"ok": True}
+
+
+@app.post("/api/steam/owned/clear")
+def clear_steam_owned():
+    steamlib.clear()
+    return {"ok": True}
+
+
 @app.post("/api/steam/mark")
 def mark_steam(product_id: str = Body(), value: str | None = Body(None)):
     g = db.one("SELECT slug FROM games WHERE product_id=? AND owned=1", product_id)
@@ -487,6 +512,7 @@ def save_settings(data: dict = Body()):
     jobs.wake.set()
     if any(before[k] != after[k] for k in ("steam_enabled", "store_country")):
         steam.wake.set()
+        steamlib.wake.set()
     return after
 
 

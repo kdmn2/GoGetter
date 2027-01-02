@@ -61,7 +61,7 @@ function App() {
     ${!s.state.signed_in && s.games.length > 0 && route.page !== "settings" && html`<p class="notice banner">You're signed out of GOG, so updates can't be checked or downloaded. <a href="#/settings">Sign in</a></p>`}
     ${Object.keys(s.draft).length > 0 && route.page !== "settings" && html`<p class="notice banner">Some settings aren't saved yet. <a href="#/settings">Go back to them</a></p>`}
     ${inLibrary && html`<${Library} query=${query} setQuery=${setQuery} />`}
-    ${route.page === "downloads" && html`<${Downloads} />`}${route.page === "storage" && html`<${Storage} />`}${route.page === "steam" && html`<${Steam} />`}${route.page === "settings" && html`<${Settings} />`}
+    ${route.page === "downloads" && html`<${Downloads} />`}${route.page === "storage" && html`<${Storage} />`}${route.page === "steam" && html`<${Steam} view=${route.slug === "store" ? "store" : "owned"} />`}${route.page === "settings" && html`<${Settings} />`}
     ${route.page === "game" && html`<${Game} slug=${route.slug} close=${home} search=${(q) => { setQueryState(q); go(`/library?q=${encodeURIComponent(q)}`); }} />`}
     <${Strip} /><${ConfirmHost} />
     <div class="toasts" role="status" aria-live="polite">${s.toasts.map((t) => html`<p key=${t.id} data-bad=${t.bad}>${t.text}</p>`)}</div>`;

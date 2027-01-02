@@ -40,6 +40,7 @@ personal paths and email addresses out of code, docs and commits.
 | `app/settings.py` | Defaults and validation; writes lgogdownloader's `config.cfg` and `blacklist.txt` |
 | `app/metadata.py` | Artwork, genres and ratings from GOG's public API |
 | `app/steam.py` | Compares GOG's catalogue and the library with Steam (own thread, no lgogdownloader) |
+| `app/steamlib.py` | The user's Steam games on GOG: pasted list, matching, daily GOG prices |
 | `app/db.py`, `bus.py`, `auth.py`, `config.py` | SQLite, live updates (SSE), password, paths and environment |
 | `app/static/` | UI: Preact + htm as plain ES modules, no build step; `js/search.js` is the query language |
 | `demo/` | Simulated lgogdownloader and sample catalogue, for demo mode **and** the tests |
@@ -76,6 +77,9 @@ The code is shaped by these. Check them before simplifying anything.
   missing match as "not on Steam" before the title search. A match may be withdrawn; Steam's GetItems decides that.
   Old games sold only inside a collection have item type 4 and no purchase option. Raise `MATCHING` when matching changes.
   It's opt-in because titles are sent to Steam. A user's correction (`steam.manual`) always wins.
+- Your Steam games (`steamlib.py`): Steam lists owned games only to a signed-in browser, hence the pasted page. Only the numbers
+  in `rgOwnedApps` may leave the browser. GOG often lists the single game as unavailable and sells a pack (BioShock), so
+  packs are looked up too. Old collection-only games have Steam's DLC type; gamesdb's own type decides those.
 - "No matching files" (`unavailable`) means the platform, language or content settings exclude every file. It
   isn't an error.
 - `config.ensure_dirs()` renames `keepsake.db`, from the app's first name, to `gogetter.db`. Keep it.
