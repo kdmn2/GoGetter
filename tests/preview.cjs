@@ -91,6 +91,29 @@ const base = process.env.BASE || "http://127.0.0.1:8095", out = process.env.OUT 
     await p.locator(".card-links a").first().click(); await p.getByRole("link", { name: "Steam store page" }).waitFor(); await p.waitForTimeout(400); await shot(p, "steam-game");
   });
 
+  await step("storage wall is to scale", async () => {
+    await p.goto(`${base}/#/storage`); await p.waitForSelector(".tile"); await p.waitForTimeout(900);
+    const lib = (await (await fetch(`${base}/api/library`)).json()).filter((g) => g.local > 0).sort((a, b) => b.local - a.local), size = Object.fromEntries(lib.map((g) => [g.slug, g.local]));
+    const wall = () => p.evaluate(() => ({ w: document.querySelector(".wall").clientWidth, h: document.querySelector(".wall").clientHeight, tiles: [...document.querySelectorAll(".tile")].map((t) => {
+      const [x, y, w, h] = ["left", "top", "width", "height"].map((k) => parseFloat(t.style[k])); return { slug: decodeURIComponent(t.querySelector("a").hash.split("/").pop()), x, y, w, h }; }) }));
+    const check = (v, games) => {
+      const all = games.reduce((n, g) => n + g.local, 0);
+      expect(v.tiles.map((t) => t.slug).join() === games.map((g) => g.slug).join(), "not every game, biggest first");
+      for (const t of v.tiles) {
+        const g = Math.min(2, t.w / 8, t.h / 8), share = ((t.w + 2 * g) * (t.h + 2 * g)) / (v.w * v.h); // the gap around a tile belongs to its area
+        expect(Math.abs(share / (size[t.slug] / all) - 1) < .02, `${t.slug} takes ${share} of the wall instead of ${size[t.slug] / all}`);
+        expect(t.x >= 0 && t.y >= 0 && t.x + t.w <= v.w + 1 && t.y + t.h <= v.h + 1, `${t.slug} sticks out`);
+      }
+      v.tiles.forEach((a, i) => v.tiles.slice(i + 1).forEach((b) => expect(a.x + a.w <= b.x + .01 || b.x + b.w <= a.x + .01 || a.y + a.h <= b.y + .01 || b.y + b.h <= a.y + .01, `${a.slug} covers ${b.slug}`)));
+    };
+    check(await wall(), lib); await shot(p, "storage-wall");
+    await p.getByRole("button", { name: "Under 5 GB" }).click(); await p.waitForTimeout(900); check(await wall(), lib.filter((g) => g.local < 5 * 1024 ** 3)); await shot(p, "storage-zoom");
+    await p.locator(".tile a").last().hover(); await p.locator(".wall-tip").waitFor();
+    const phone = await open({ width: 390, height: 844 }); await phone.goto(`${base}/#/storage`); await phone.waitForSelector(".tile"); await phone.waitForTimeout(1500); await shot(phone, "mobile-storage");
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "phone page scrolls sideways"); await phone.close();
+    await p.locator(".tile a").first().click(); await p.locator(".panel .hero").waitFor(); await p.getByRole("button", { name: "Close" }).click();
+  });
+
   const looks = [["dark", "shelf"], ["light", "shelf"], ["amethyst", "dpad"], ["lilac", "letter"], ["galaxy", "planet"], ["oxblood", "fetch"], ["midnight", "shelf"]];
   await Promise.all(looks.map(async ([t, i]) => {
     const q = await open();
