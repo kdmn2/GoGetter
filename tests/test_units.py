@@ -205,16 +205,19 @@ def test_trailer_picture_falls_back_to_the_small_one(tmp_path, monkeypatch, app)
     db.run("DELETE FROM meta WHERE product_id='77'")
 
 
-def test_details_from_before_trailers_are_fetched_again(app):
+def test_details_from_before_trailers_are_fetched_again(app, finish):
     import json
     import time
     from app import db, metadata as live
+    finish()  # the library loads in the background, and would fill the batch
+    db.run("UPDATE games SET owned=0")
     now = time.time()
     for pid, blob, error in (("old", {"description": 'say "videos": ['}, None), ("new", {"videos": []}, None), ("failed", {}, "HTTP 500")):
         db.run("INSERT INTO games(slug,product_id,title) VALUES(?,?,?)", f"t-{pid}", f"t-{pid}", pid)
         db.run("INSERT INTO meta(product_id,json,fetched_at,error) VALUES(?,?,?,?)", f"t-{pid}", json.dumps(blob), now, error)
     assert [r["pid"] for r in live._due() if r["pid"].startswith("t-")] == ["t-old"]
     db.run("DELETE FROM games WHERE slug LIKE 't-%'")
+    db.run("UPDATE games SET owned=1")
     db.run("DELETE FROM meta WHERE product_id LIKE 't-%'")
 
 
