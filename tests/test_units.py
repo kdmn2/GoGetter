@@ -71,9 +71,10 @@ def test_settings_are_validated(bad, app):
         live.update(bad)
 
 
-def test_library_from_before_the_rename_is_kept(tmp_path, monkeypatch):
+def test_library_from_before_the_rename_is_kept(tmp_path, monkeypatch, finish):
     import sqlite3
     from app import config
+    finish()  # a library load still running would write to the wrong place
     for name in ("LGOG_CONF", "LGOG_CACHE", "LGOG_XML", "IMAGE_DIR", "LOG_DIR"):
         monkeypatch.setattr(config, name, tmp_path / name)
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
@@ -132,9 +133,10 @@ def test_every_theme_and_icon_on_offer_exists():
     assert f'href="icons/{offered[1][0]}.svg"' in (static / "index.html").read_text()
 
 
-def test_an_existing_database_gains_the_new_columns(tmp_path, monkeypatch):
+def test_an_existing_database_gains_the_new_columns(tmp_path, monkeypatch, finish):
     import sqlite3
     from app import config, db
+    finish()  # a library load still running would write to the wrong place
     path = tmp_path / "old.db"
     old = sqlite3.connect(path)
     old.executescript(db.SCHEMA + """
